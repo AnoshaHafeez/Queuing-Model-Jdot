@@ -4,7 +4,12 @@ public class MainViewModel : ViewModelBase
 {
     public CalculatorViewModel CalculatorVM { get; } = new();
     public SimulationViewModel SimulationVM { get; } = new();
-    public ComparisonViewModel ComparisonVM { get; } = new();
+    public ReportViewModel ReportVM { get; }
+
+    public MainViewModel()
+    {
+        ReportVM = new ReportViewModel(SimulationVM);
+    }
 
     private string _currentTab = "Calculator";
     public string CurrentTab
@@ -21,7 +26,7 @@ public class MainViewModel : ViewModelBase
     {
         "Calculator" => CalculatorVM,
         "Simulation" => SimulationVM,
-        "Comparison" => ComparisonVM,
+        "Report" => ReportVM,
         _ => CalculatorVM
     };
 }

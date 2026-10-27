@@ -5,22 +5,109 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:vm="clr-namespace:JSimulator.App.ViewModels"
              xmlns:oxy="http://oxyplot.org/wpf" mc:Ignorable="d"
-             d:DataContext="{d:DesignInstance vm:ComparisonViewModel}">
-    <UserControl.Resources><BooleanToVisibilityConverter x:Key="BoolToVis" /></UserControl.Resources>
-    <Grid Margin="40,34,40,40"><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="28" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid Grid.Row="0"><StackPanel><TextBlock Text="Model comparison" Style="{StaticResource PageTitleText}" /><TextBlock Text="See how arrival and service variability change expected queue length." Style="{StaticResource PageSubtitleText}" /></StackPanel><Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#E9EFFF" CornerRadius="14" Padding="12,6"><TextBlock Text="VARIABILITY EXPLORER" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="SemiBold" /></Border></Grid>
-        <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="320" /><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-            <Border Grid.Column="0" Style="{StaticResource CardBorder}" VerticalAlignment="Top"><StackPanel>
-                <TextBlock Text="Shared assumptions" Style="{StaticResource CardTitleText}" />
-                <StackPanel Visibility="{Binding HasImportedData, Converter={StaticResource BoolToVis}}"><TextBlock Text="Observed arrival rate λ (reference)" Style="{StaticResource FieldLabelText}" /><TextBox Style="{StaticResource InputTextBox}" Text="{Binding ObservedArrivalRate, Mode=OneWay, StringFormat=N4}" IsReadOnly="True" Margin="0,0,0,16" /></StackPanel>
-                <TextBlock Text="Service rate μ" Style="{StaticResource FieldLabelText}" /><TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,16" />
-                <TextBlock Text="Service SCV, Cs²" Style="{StaticResource FieldLabelText}" /><TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceScv, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,16" />
-                <TextBlock Text="Arrival SCV, Ca²" Style="{StaticResource FieldLabelText}" /><TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalScv, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" />
-                <TextBlock Text="{Binding DataImportSummary}" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" FontSize="11" Margin="2,14,2,0" Visibility="{Binding HasDataImportSummary, Converter={StaticResource BoolToVis}}" />
-                <TextBlock Text="{Binding ChartStatus}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" FontSize="11" Margin="2,10,2,0" Visibility="{Binding HasChartStatus, Converter={StaticResource BoolToVis}}" />
-                <Border Background="#F4F7FC" CornerRadius="8" Padding="12" Margin="0,20,0,0"><TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">M/M/1 uses Ca² = Cs² = 1 as the baseline. The graph sweeps utilization; after import, the red dot marks the observed J. Data operating point.</TextBlock></Border>
-            </StackPanel></Border>
-            <Border Grid.Column="2" Style="{StaticResource CardBorder}" Padding="18"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions><DockPanel Margin="4,0,4,8"><TextBlock Text="Expected queue length across utilization" Style="{StaticResource CardTitleText}" /><TextBlock DockPanel.Dock="Right" Text="Lq" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,3,0,0" /></DockPanel><oxy:PlotView Grid.Row="1" Model="{Binding ComparisonPlot}" Background="Transparent" /></Grid></Border>
+             d:DataContext="{d:DesignInstance vm:ReportViewModel}">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Grid Margin="40,34,40,40">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="28" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Grid.Row="0">
+                <StackPanel>
+                    <TextBlock Text="Simulation report" Style="{StaticResource PageTitleText}" />
+                    <TextBlock Text="Review the latest simulation against its G/G/1 analytical reference." Style="{StaticResource PageSubtitleText}" />
+                </StackPanel>
+                <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#E9EFFF" CornerRadius="14" Padding="12,6">
+                    <TextBlock Text="RESULTS REPORT" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="290" />
+                    <ColumnDefinition Width="24" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource CardBorder}" VerticalAlignment="Top">
+                    <StackPanel>
+                        <TextBlock Text="Report source" Style="{StaticResource CardTitleText}" />
+                        <TextBlock Text="Latest simulation" Foreground="{StaticResource SuccessBrush}" FontFamily="Segoe UI Semibold" Margin="0,8,0,0" Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="Run a simulation to populate this report." Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding HasNoSimulationResult, Converter={StaticResource BoolToVis}}" />
+                        <StackPanel Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Customers simulated" Style="{StaticResource FieldLabelText}" Margin="0,18,0,0" />
+                            <TextBlock Text="{Binding CustomersSimulated, StringFormat={}{0:N0}}" FontSize="17" FontFamily="Segoe UI Semibold" />
+                            <TextBlock Text="Warm-up discarded" Style="{StaticResource FieldLabelText}" Margin="0,16,0,0" />
+                            <TextBlock Text="{Binding WarmUpCustomersDiscarded, StringFormat={}{0:N0}}" FontSize="17" FontFamily="Segoe UI Semibold" />
+                        </StackPanel>
+                        <Border Background="#F4F7FC" CornerRadius="8" Padding="12" Margin="0,20,0,0">
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">The analytical column uses the same G/G/1 inputs as the latest simulation. Differences are simulated minus analytical.</TextBlock>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="20" />
+                        <RowDefinition Height="340" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Analytical vs. simulated values" Style="{StaticResource CardTitleText}" />
+                                    <TextBlock Text="G/G/1 approximation compared with the latest experiment" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="SIMULATED − ANALYTICAL" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" FontWeight="SemiBold" Margin="12,4,0,0" />
+                            </DockPanel>
+                            <Grid Background="#F4F7FC" Margin="0,0,0,2">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*" /><ColumnDefinition Width="1.15*" /><ColumnDefinition Width="1.15*" /><ColumnDefinition Width="1.45*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="MEASURE" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Column="1" Text="ANALYTICAL" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Column="2" Text="SIMULATED" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Column="3" Text="DIFFERENCE" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Grid>
+                            <ItemsControl ItemsSource="{Binding MetricRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="2*" /><ColumnDefinition Width="1.15*" /><ColumnDefinition Width="1.15*" /><ColumnDefinition Width="1.45*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Metric}" FontFamily="Segoe UI Semibold" />
+                                                <TextBlock Text="{Binding Unit}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Analytical}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Simulated}" VerticalAlignment="Center" FontFamily="Segoe UI Semibold" />
+                                            <TextBlock Grid.Column="3" Text="{Binding Difference}" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Visibility="{Binding HasNoSimulationResult, Converter={StaticResource BoolToVis}}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <TextBlock Text="No simulation results yet" Style="{StaticResource CardTitleText}" TextAlignment="Center" />
+                            <TextBlock Text="Open Simulation, run an experiment, then return here to see the report." Foreground="{StaticResource TextSecondaryBrush}" TextAlignment="Center" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="16" Visibility="{Binding HasSimulationResult, Converter={StaticResource BoolToVis}}">
+                        <oxy:PlotView Model="{Binding ComparisonPlot}" Background="Transparent" />
+                    </Border>
+                </Grid>
+            </Grid>
         </Grid>
-    </Grid>
+    </ScrollViewer>
 </UserControl>

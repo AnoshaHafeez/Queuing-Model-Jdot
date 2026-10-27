@@ -10,7 +10,7 @@
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:CalculatorViewModel}"><views:CalculatorView /></DataTemplate>
         <DataTemplate DataType="{x:Type vm:SimulationViewModel}"><views:SimulationView /></DataTemplate>
-        <DataTemplate DataType="{x:Type vm:ComparisonViewModel}"><views:ComparisonView /></DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ReportViewModel}"><views:ComparisonView /></DataTemplate>
     </Window.Resources>
     <Window.DataContext><vm:MainViewModel /></Window.DataContext>
     <Grid>
@@ -30,7 +30,7 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <RadioButton Content="Calculation" GroupName="MainNav" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentTab, Converter={StaticResource StringEquals}, ConverterParameter=Calculator}" />
                     <RadioButton Content="Simulation" GroupName="MainNav" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentTab, Converter={StaticResource StringEquals}, ConverterParameter=Simulation}" />
-                    <RadioButton Content="Comparison" GroupName="MainNav" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentTab, Converter={StaticResource StringEquals}, ConverterParameter=Comparison}" />
+                    <RadioButton Content="Report" GroupName="MainNav" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentTab, Converter={StaticResource StringEquals}, ConverterParameter=Report}" />
                 </StackPanel>
             </Grid>
         </Border>

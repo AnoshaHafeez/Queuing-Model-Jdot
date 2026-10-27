@@ -1,213 +1,112 @@
 using OxyPlot;
 using OxyPlot.Axes;
-using OxyPlot.Legends;
 using OxyPlot.Series;
-using JSimulator.Core.Analytical;
 using JSimulator.Core.Models;
-using JSimulator.App.Services;
+using System.Collections.ObjectModel;
 
 namespace JSimulator.App.ViewModels;
 
 /// <summary>
-/// Sweeps traffic intensity ρ (by varying λ against a fixed μ) and plots Lq
-/// for all three models side by side, so the effect of service/arrival
-/// variability on queue length is directly visible.
+/// Presents the latest discrete-event run beside its G/G/1 analytical reference.
+/// The report reads the Simulation view rather than owning another set of inputs,
+/// so both values always describe the same experiment.
 /// </summary>
-public class ComparisonViewModel : ViewModelBase
+public class ReportViewModel : ViewModelBase
 {
-    private double _serviceRate = 5;
-    public double ServiceRate { get => _serviceRate; set { if (SetProperty(ref _serviceRate, value)) Recalculate(); } }
+    private readonly SimulationViewModel _simulation;
 
-    private double _serviceScv = 1.0;
-    public double ServiceScv { get => _serviceScv; set { if (SetProperty(ref _serviceScv, value)) Recalculate(); } }
-
-    private double _arrivalScv = 1.5;
-    public double ArrivalScv { get => _arrivalScv; set { if (SetProperty(ref _arrivalScv, value)) Recalculate(); } }
-
-    private double _observedArrivalRate;
-    /// <summary>
-    /// The observed lambda imported from J. Data. The graph still sweeps lambda
-    /// to compare models, but this value is marked as the data's reference point.
-    /// </summary>
-    public double ObservedArrivalRate { get => _observedArrivalRate; private set { if (SetProperty(ref _observedArrivalRate, value)) Recalculate(); } }
-
-    private bool _hasImportedData;
-    public bool HasImportedData => _hasImportedData;
-    private string? _dataImportSummary;
-    public string? DataImportSummary { get => _dataImportSummary; private set => SetProperty(ref _dataImportSummary, value); }
-    public bool HasDataImportSummary => !string.IsNullOrEmpty(DataImportSummary);
-
-    private string? _chartStatus;
-    /// <summary>Non-fatal validation feedback for a temporarily invalid chart input.</summary>
-    public string? ChartStatus { get => _chartStatus; private set => SetProperty(ref _chartStatus, value); }
-    public bool HasChartStatus => !string.IsNullOrEmpty(ChartStatus);
-
+    public ObservableCollection<ReportMetricRow> MetricRows { get; } = [];
     public PlotModel ComparisonPlot { get; } = new();
+    public bool HasSimulationResult => _simulation.HasResult;
+    public bool HasNoSimulationResult => !HasSimulationResult;
+    public int CustomersSimulated => _simulation.CustomerCount;
+    public int WarmUpCustomersDiscarded => _simulation.WarmUpCount;
 
-    public ComparisonViewModel()
+    public ReportViewModel(SimulationViewModel simulation)
     {
+        _simulation = simulation;
         BuildPlotSkeleton();
-        Recalculate();
-
-        ImportedQueueProfile.Instance.Imported += ApplyImportedProfile;
-        if (ImportedQueueProfile.Instance.Current is { } profile) ApplyImportedProfile(profile);
+        RefreshReport();
+        _simulation.PropertyChanged += SimulationPropertyChanged;
     }
 
-    private void ApplyImportedProfile(QueueExcelImportResult profile)
+    private void SimulationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        // Cs² = Var(S) / E[S]² and Ca² = Var(A) / E[A]². This converts the
-        // imported variances into the dimensionless variability inputs used here.
-        double meanService = 1.0 / profile.ServiceRate;
-        double meanInterarrival = 1.0 / profile.ArrivalRate;
-
-        _serviceRate = profile.ServiceRate;
-        _serviceScv = profile.ServiceTimeVariance / (meanService * meanService);
-        _arrivalScv = profile.ArrivalTimeVariance / (meanInterarrival * meanInterarrival);
-        _observedArrivalRate = profile.ArrivalRate;
-        _hasImportedData = true;
-
-        OnPropertyChanged(nameof(ServiceRate));
-        OnPropertyChanged(nameof(ServiceScv));
-        OnPropertyChanged(nameof(ArrivalScv));
-        OnPropertyChanged(nameof(ObservedArrivalRate));
-        OnPropertyChanged(nameof(HasImportedData));
-        DataImportSummary = $"J. Data loaded: {profile.RecordCount} records and {profile.InterarrivalIntervalCount} same-day arrival gaps. The dot marks its observed G/G/1 operating point.";
-        OnPropertyChanged(nameof(HasDataImportSummary));
-        Recalculate();
+        if (e.PropertyName is nameof(SimulationViewModel.HasResult) or
+            nameof(SimulationViewModel.SimulatedMetrics) or
+            nameof(SimulationViewModel.AnalyticalReference) or
+            nameof(SimulationViewModel.CustomerCount) or
+            nameof(SimulationViewModel.WarmUpCount))
+        {
+            RefreshReport();
+        }
     }
 
     private void BuildPlotSkeleton()
     {
-        ComparisonPlot.Title = "Expected Queue Length (Lq) vs. Traffic Intensity (ρ)";
+        ComparisonPlot.Title = "Analytical and simulated results";
         Theming.ChartTheme.Apply(ComparisonPlot);
 
-        ComparisonPlot.Legends.Add(new Legend
+        ComparisonPlot.Axes.Add(new CategoryAxis
         {
-            LegendPosition = LegendPosition.TopLeft,
-            LegendPlacement = LegendPlacement.Inside,
-            LegendTextColor = Theming.ChartTheme.AxisText
+            Position = AxisPosition.Left,
+            Title = "Performance measure",
+            Labels = { "Utilization", "L", "Lq", "W", "Wq" }
         });
-
         ComparisonPlot.Axes.Add(new LinearAxis
         {
             Position = AxisPosition.Bottom,
-            Title = "ρ (utilization)",
-            Minimum = 0,
-            Maximum = 1,
-            MajorGridlineStyle = LineStyle.Solid,
-            MajorGridlineColor = Theming.ChartTheme.GridlineColor
-        });
-        ComparisonPlot.Axes.Add(new LinearAxis
-        {
-            Position = AxisPosition.Left,
-            Title = "Lq (expected customers waiting)",
+            Title = "Measured value",
             Minimum = 0,
             MajorGridlineStyle = LineStyle.Solid,
             MajorGridlineColor = Theming.ChartTheme.GridlineColor
         });
 
-        ComparisonPlot.Series.Add(new LineSeries { Title = "M/M/1", Color = Theming.ChartTheme.Accent, StrokeThickness = 3 });
-        ComparisonPlot.Series.Add(new LineSeries { Title = "M/G/1", Color = Theming.ChartTheme.Success, StrokeThickness = 3 });
-        ComparisonPlot.Series.Add(new LineSeries { Title = "G/G/1 (approx.)", Color = Theming.ChartTheme.Warning, StrokeThickness = 3, LineStyle = LineStyle.Dash });
-        ComparisonPlot.Series.Add(new ScatterSeries { Title = "Imported J. Data", MarkerType = MarkerType.Circle, MarkerSize = 6, MarkerFill = Theming.ChartTheme.Danger });
+        ComparisonPlot.Series.Add(new BarSeries { Title = "Analytical", FillColor = Theming.ChartTheme.Accent });
+        ComparisonPlot.Series.Add(new BarSeries { Title = "Simulated", FillColor = Theming.ChartTheme.Success });
     }
 
-    private void Recalculate()
+    private void RefreshReport()
     {
-        var mm1 = (LineSeries)ComparisonPlot.Series[0];
-        var mg1 = (LineSeries)ComparisonPlot.Series[1];
-        var gg1 = (LineSeries)ComparisonPlot.Series[2];
-        var observed = (ScatterSeries)ComparisonPlot.Series[3];
-        mm1.Points.Clear();
-        mg1.Points.Clear();
-        gg1.Points.Clear();
-        observed.Points.Clear();
+        MetricRows.Clear();
+        var analyticalSeries = (BarSeries)ComparisonPlot.Series[0];
+        var simulatedSeries = (BarSeries)ComparisonPlot.Series[1];
+        analyticalSeries.Items.Clear();
+        simulatedSeries.Items.Clear();
 
-        // A TextBox can temporarily produce zero or an incomplete value while a
-        // user edits it. Keep the existing app window alive and show feedback
-        // instead of allowing invalid chart input to propagate into OxyPlot.
-        if (!double.IsFinite(ServiceRate) || ServiceRate <= 0 ||
-            !double.IsFinite(ServiceScv) || ServiceScv < 0 ||
-            !double.IsFinite(ArrivalScv) || ArrivalScv < 0)
+        if (HasSimulationResult)
         {
-            ChartStatus = "Enter a positive service rate and non-negative SCV values to draw the comparison.";
-            OnPropertyChanged(nameof(HasChartStatus));
-            ComparisonPlot.InvalidatePlot(true);
-            return;
+            QueueMetrics analytical = _simulation.AnalyticalReference;
+            QueueMetrics simulated = _simulation.SimulatedMetrics;
+
+            AddMetric("Utilization (ρ)", "Share of capacity", analytical.Rho, simulated.Rho, "P2");
+            AddMetric("Average in system (L)", "Customers", analytical.L, simulated.L, "N4");
+            AddMetric("Average in queue (Lq)", "Customers", analytical.Lq, simulated.Lq, "N4");
+            AddMetric("Time in system (W)", "Time units", analytical.W, simulated.W, "N4");
+            AddMetric("Queue wait (Wq)", "Time units", analytical.Wq, simulated.Wq, "N4");
         }
 
-        ChartStatus = null;
-        OnPropertyChanged(nameof(HasChartStatus));
+        OnPropertyChanged(nameof(HasSimulationResult));
+        OnPropertyChanged(nameof(HasNoSimulationResult));
+        OnPropertyChanged(nameof(CustomersSimulated));
+        OnPropertyChanged(nameof(WarmUpCustomersDiscarded));
+        ComparisonPlot.InvalidatePlot(true);
+    }
 
-        try
-        {
-            double meanService = 1.0 / ServiceRate;
-            double serviceVariance = ServiceScv * meanService * meanService;
+    private void AddMetric(string metric, string unit, double analytical, double simulated, string format)
+    {
+        double difference = simulated - analytical;
+        double relativeDifference = analytical == 0 ? 0 : difference / analytical;
+        MetricRows.Add(new ReportMetricRow(
+            metric,
+            unit,
+            analytical.ToString(format),
+            simulated.ToString(format),
+            $"{difference.ToString("+0.0000;-0.0000;0.0000")} ({relativeDifference.ToString("+0.0%;-0.0%;0.0%")})"));
 
-            for (double rho = 0.05; rho <= 0.95; rho += 0.02)
-            {
-                double lambda = rho * ServiceRate;
-                double meanInterarrival = 1.0 / lambda;
-
-            // M/M/1: Poisson arrivals (Ca^2 = 1), exponential service (Cs^2 = 1) — always.
-            var mm1Input = new QueueInput
-            {
-                ArrivalRate = lambda,
-                ServiceRate = ServiceRate,
-                ServiceTimeVariance = meanService * meanService,
-                ArrivalTimeVariance = meanInterarrival * meanInterarrival
-            };
-            if (mm1Input.Validate() is null)
-                mm1.Points.Add(new DataPoint(rho, MM1Calculator.Calculate(mm1Input).Lq));
-
-            // M/G/1: Poisson arrivals (Ca^2 = 1), general service using the chosen Cs^2.
-            var mg1Input = new QueueInput
-            {
-                ArrivalRate = lambda,
-                ServiceRate = ServiceRate,
-                ServiceTimeVariance = serviceVariance,
-                ArrivalTimeVariance = meanInterarrival * meanInterarrival
-            };
-            if (mg1Input.Validate() is null)
-                mg1.Points.Add(new DataPoint(rho, MG1Calculator.Calculate(mg1Input).Lq));
-
-            // G/G/1: general arrivals and service using the chosen Ca^2 and Cs^2.
-            var gg1Input = new QueueInput
-            {
-                ArrivalRate = lambda,
-                ServiceRate = ServiceRate,
-                ServiceTimeVariance = serviceVariance,
-                ArrivalTimeVariance = ArrivalScv * meanInterarrival * meanInterarrival
-            };
-                if (gg1Input.Validate() is null)
-                    gg1.Points.Add(new DataPoint(rho, GG1Calculator.Calculate(gg1Input).Lq));
-            }
-
-            // The imported value is not used to constrain the sweep; it is shown as
-            // a reference point on the G/G/1 curve for the observed operating load.
-            double observedRho = ObservedArrivalRate / ServiceRate;
-            if (_hasImportedData && double.IsFinite(observedRho) && observedRho > 0 && observedRho < 1)
-            {
-                double observedMeanInterarrival = 1.0 / ObservedArrivalRate;
-                var observedInput = new QueueInput
-                {
-                    ArrivalRate = ObservedArrivalRate,
-                    ServiceRate = ServiceRate,
-                    ServiceTimeVariance = serviceVariance,
-                    ArrivalTimeVariance = ArrivalScv * observedMeanInterarrival * observedMeanInterarrival
-                };
-                if (observedInput.Validate() is null)
-                    observed.Points.Add(new ScatterPoint(observedRho, GG1Calculator.Calculate(observedInput).Lq));
-            }
-
-            ComparisonPlot.InvalidatePlot(true);
-        }
-        catch (Exception ex)
-        {
-            // Never let an optional chart redraw close the whole desktop app.
-            ChartStatus = $"Comparison could not update: {ex.Message}";
-            OnPropertyChanged(nameof(HasChartStatus));
-            ComparisonPlot.InvalidatePlot(true);
-        }
+        ((BarSeries)ComparisonPlot.Series[0]).Items.Add(new BarItem(analytical));
+        ((BarSeries)ComparisonPlot.Series[1]).Items.Add(new BarItem(simulated));
     }
 }
+
+public record ReportMetricRow(string Metric, string Unit, string Analytical, string Simulated, string Difference);
