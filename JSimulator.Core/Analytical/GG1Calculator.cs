@@ -3,41 +3,49 @@ using JSimulator.Core.Models;
 namespace JSimulator.Core.Analytical;
 
 /// <summary>
-/// Kingman's (Allen-Cunneen) approximation for the G/G/1 queue
-/// (general interarrival and service time distributions, single server).
-/// This is a well-established heavy-traffic approximation, not an exact formula.
+/// Generalized G/G/1 queueing approximation:
+/// Lq = ρ²(1 + Cs²)(Ca² + ρ²Cs²) / [2(1 - ρ)(1 + ρ²Cs²)]
+/// followed by Wq = Lq/λ, W = Wq + 1/μ, L = λW.
 /// </summary>
 public static class GG1Calculator
 {
     public static QueueMetrics Calculate(QueueInput input)
     {
-        var error = input.Validate();
+        var singleInput = MultiServerMath.WithServerCount(input, 1);
+        var error = singleInput.Validate();
         if (error != null) throw new InvalidOperationException(error);
 
-        double lambda = input.ArrivalRate;
-        double rho = input.Rho;
-        double meanService = input.MeanServiceTime;
-        double ca2 = input.ArrivalScv;
-        double cs2 = input.ServiceScv;
+        double lambda = singleInput.ArrivalRate;
+        double rho = singleInput.Rho;
+        double meanService = singleInput.MeanServiceTime;
+        double ca2 = singleInput.ArrivalScv;
+        double cs2 = singleInput.ServiceScv;
 
-        // Kingman's approximation: Wq ≈ ((Ca² + Cs²) / 2) * (ρ / (1 - ρ)) * E[S]
-        // Kingman's approximation: Wq ≈ ((Ca² + Cs²)/2) × (ρ/(1-ρ)) × E[S].
-        // Then apply Little's law (Lq = λWq, L = λW) for the remaining metrics.
-        double wq = ((ca2 + cs2) / 2.0) * (rho / (1 - rho)) * meanService;
-        double lq = lambda * wq;
+        double rho2 = rho * rho;
+        double numerator = rho2 * (1.0 + cs2) * (ca2 + rho2 * cs2);
+        double denominator = 2.0 * (1.0 - rho) * (1.0 + rho2 * cs2);
+        double lq = numerator / denominator;
+
+        double wq = lq / lambda;
         double w = wq + meanService;
         double l = lambda * w;
-        double p0 = 1 - rho; // approximate
+        double p0 = 1.0 - rho;
 
         return new QueueMetrics
         {
             ModelName = "G/G/1",
+            ServerCount = 1,
             Rho = rho,
+            OfferedLoad = singleInput.OfferedLoad,
+            IdleProportion = 1.0 - rho,
             L = l,
             Lq = lq,
             W = w,
             Wq = wq,
-            P0 = p0
+            AvgResponseTime = wq,
+            P0 = p0,
+            Ca2 = ca2,
+            Cs2 = cs2
         };
     }
 }

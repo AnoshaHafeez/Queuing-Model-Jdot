@@ -14,59 +14,111 @@
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Grid Margin="40,34,40,40">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="28" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="24" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <Grid Grid.Row="0">
                 <StackPanel>
                     <TextBlock Text="Queue calculation" Style="{StaticResource PageTitleText}" />
-                    <TextBlock Text="Explore steady-state performance for a single-server queue in real time." Style="{StaticResource PageSubtitleText}" />
+                    <TextBlock Text="Explore steady-state analytical performance for single-server (M/M/1, M/G/1, G/G/1) and multi-server (M/M/c, M/G/c, G/G/c) queues." Style="{StaticResource PageSubtitleText}" />
                 </StackPanel>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#E9EFFF" CornerRadius="14" Padding="12,6">
                     <TextBlock Text="ANALYTICAL MODELS" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
                 </Border>
             </Grid>
             <Grid Grid.Row="2">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="330" /><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="345" /><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource CardBorder}" VerticalAlignment="Top">
                     <StackPanel>
                         <TextBlock Text="Configure your queue" Style="{StaticResource CardTitleText}" />
-                        <TextBlock Text="Choose a model" Style="{StaticResource FieldLabelText}" />
-                        <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableModels}" SelectedItem="{Binding SelectedModel}" Margin="0,0,0,18" />
-                        <Button Content="Import J. Data Excel (.xls / .xlsx)" Style="{StaticResource SecondaryButton}" Command="{Binding ImportDataCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,8" />
-                        <TextBlock Text="Uses Date, Arrival_Time, Service_In, and Service_Out to estimate rates and variability." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,16" />
-                        <TextBlock Text="Arrival rate λ" Style="{StaticResource FieldLabelText}" />
-                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,14" />
-                        <TextBlock Text="Service rate μ" Style="{StaticResource FieldLabelText}" />
-                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,14" />
-                        <StackPanel Visibility="{Binding NeedsServiceVariance, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Service-time variance Var(S)" Style="{StaticResource FieldLabelText}" />
-                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,14" />
+                        <TextBlock Text="Choose a model (A/B/c)" Style="{StaticResource FieldLabelText}" />
+                        <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableModels}" SelectedItem="{Binding SelectedModel}" Margin="0,0,0,14" />
+
+                        <StackPanel Visibility="{Binding IsMultiServerModel, Converter={StaticResource BoolToVis}}" Margin="0,0,0,14">
+                            <TextBlock Text="Number of servers (c)" Style="{StaticResource FieldLabelText}" />
+                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServerCount, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
-                        <StackPanel Visibility="{Binding NeedsArrivalVariance, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Interarrival-time variance Var(A)" Style="{StaticResource FieldLabelText}" />
-                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" />
+
+                        <Button Content="Import J. Data Excel (.xls / .xlsx)" Style="{StaticResource SecondaryButton}" Command="{Binding ImportDataCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                        <TextBlock Text="Uses Date, Arrival_Time, Service_In, and Service_Out to estimate rates and variances." Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap" Margin="2,0,2,14" />
+
+                        <CheckBox Content="Enter mean times instead of rates (1/λ, 1/μ)" IsChecked="{Binding UseMeanTimes}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,0,0,12" />
+
+                        <StackPanel Visibility="{Binding UseRates, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Arrival rate λ (customers / unit time)" Style="{StaticResource FieldLabelText}" />
+                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,12" />
+                            <TextBlock Text="Service rate μ (per server / unit time)" Style="{StaticResource FieldLabelText}" />
+                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,12" />
                         </StackPanel>
+
+                        <StackPanel Visibility="{Binding UseMeanTimes, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Mean interarrival time (1/λ)" Style="{StaticResource FieldLabelText}" />
+                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanInterarrivalTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,12" />
+                            <TextBlock Text="Mean service time (1/μ)" Style="{StaticResource FieldLabelText}" />
+                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanServiceTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,12" />
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding NeedsServiceVariance, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                            <CheckBox Content="Service is Uniform [a, b]" IsChecked="{Binding UseUniformService}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,0,0,8" />
+                            <Grid Visibility="{Binding UseUniformService, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Min (a)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceMin, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Max (b)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceMax, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Visibility="{Binding ShowDirectServiceVariance, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Service-time variance Var(S) = σs²" Style="{StaticResource FieldLabelText}" />
+                                <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Margin="0,0,0,12" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Visibility="{Binding NeedsArrivalVariance, Converter={StaticResource BoolToVis}}" Margin="0,4,0,0">
+                            <CheckBox Content="Arrival is Uniform [a, b]" IsChecked="{Binding UseUniformArrival}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,0,0,8" />
+                            <Grid Visibility="{Binding UseUniformArrival, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Min (a)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalMin, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Max (b)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalMax, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Visibility="{Binding ShowDirectArrivalVariance, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Interarrival-time variance Var(A) = σa²" Style="{StaticResource FieldLabelText}" />
+                                <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" />
+                            </StackPanel>
+                        </StackPanel>
+
                         <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" FontSize="12" Margin="2,12,0,0" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Text="{Binding DataImportSummary}" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" FontSize="11" Margin="2,10,2,0" Visibility="{Binding HasDataImportSummary, Converter={StaticResource BoolToVis}}" />
-                        <Border Height="1" Background="{StaticResource CardBorderBrush}" Margin="0,20,0,16" />
+                        <Border Height="1" Background="{StaticResource CardBorderBrush}" Margin="0,18,0,14" />
                         <Button Content="Export report as PDF" Style="{StaticResource PrimaryButton}" Command="{Binding ExportReportCommand}" HorizontalAlignment="Stretch" />
                         <TextBlock Text="{Binding ReportStatus}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="2,8,0,0" Visibility="{Binding ReportStatus, Converter={StaticResource StringToVis}}" />
                     </StackPanel>
                 </Border>
                 <Grid Grid.Column="2">
-                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="20" /><RowDefinition Height="340" /></Grid.RowDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="20" /><RowDefinition Height="360" /></Grid.RowDefinitions>
                     <Border Grid.Row="0" Style="{StaticResource CardBorder}">
                         <StackPanel>
                             <DockPanel>
-                                <TextBlock Text="Performance snapshot" Style="{StaticResource CardTitleText}" />
+                                <TextBlock Text="{Binding Metrics.ModelName, StringFormat='Performance snapshot — {0}'}" Style="{StaticResource CardTitleText}" />
                                 <TextBlock DockPanel.Dock="Right" Text="LIVE" Foreground="{StaticResource SuccessBrush}" FontSize="10" FontWeight="SemiBold" Margin="0,3,0,0" />
                             </DockPanel>
                             <UniformGrid Columns="3">
-                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.Rho, Converter={StaticResource MetricFormat}, ConverterParameter=P}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Utilization (ρ)" Style="{StaticResource MetricLabelText}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.Rho, Converter={StaticResource MetricFormat}, ConverterParameter=P}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Utilization (ρ = λ/cμ)" Style="{StaticResource MetricLabelText}" /></StackPanel>
                                 <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.L, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Customers in system (L)" Style="{StaticResource MetricLabelText}" /></StackPanel>
-                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.Lq, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Customers in queue (Lq)" Style="{StaticResource MetricLabelText}" /></StackPanel>
-                                <StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding Metrics.W, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Style="{StaticResource MetricLabelText}" Text="{Binding TimeUnitLabel, StringFormat='Time in system (W) · {0}'}" /></StackPanel>
-                                <StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding Metrics.Wq, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Style="{StaticResource MetricLabelText}" Text="{Binding TimeUnitLabel, StringFormat='Queue wait (Wq) · {0}'}" /></StackPanel>
-                                <StackPanel><TextBlock Text="{Binding Metrics.P0, Converter={StaticResource MetricFormat}, ConverterParameter=P}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Empty-system probability (P0)" Style="{StaticResource MetricLabelText}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.Lq, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricLabelText}" Visibility="Collapsed" /><TextBlock Text="{Binding Metrics.Lq, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Customers in queue (Lq)" Style="{StaticResource MetricLabelText}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.W, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Style="{StaticResource MetricLabelText}" Text="{Binding TimeUnitLabel, StringFormat='Time in system (W) · {0}'}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.Wq, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Style="{StaticResource MetricLabelText}" Text="{Binding TimeUnitLabel, StringFormat='Queue wait (Wq) · {0}'}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,18"><TextBlock Text="{Binding Metrics.P0, Converter={StaticResource MetricFormat}, ConverterParameter=P}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Empty-system probability (P0)" Style="{StaticResource MetricLabelText}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding Metrics.IdleProportion, Converter={StaticResource MetricFormat}, ConverterParameter=P}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Server idle proportion (1 - ρ)" Style="{StaticResource MetricLabelText}" /></StackPanel>
+                                <StackPanel Margin="0,0,14,0"><TextBlock Text="{Binding Metrics.OfferedLoad, Converter={StaticResource MetricFormat}}" Style="{StaticResource MetricValueText}" /><TextBlock Text="Offered load (a = λ/μ)" Style="{StaticResource MetricLabelText}" /></StackPanel>
+                                <StackPanel><TextBlock FontFamily="Segoe UI Semibold" FontSize="17" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0"><Run Text="Ca²=" /><Run Text="{Binding Metrics.Ca2, StringFormat=N3}" /><Run Text="  Cs²=" /><Run Text="{Binding Metrics.Cs2, StringFormat=N3}" /></TextBlock><TextBlock Text="Squared coeff. of variation" Style="{StaticResource MetricLabelText}" Margin="0,6,0,0" /></StackPanel>
                             </UniformGrid>
                         </StackPanel>
                     </Border>

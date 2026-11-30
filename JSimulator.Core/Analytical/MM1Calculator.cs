@@ -10,31 +10,36 @@ public static class MM1Calculator
 {
     public static QueueMetrics Calculate(QueueInput input)
     {
-        var error = input.Validate();
+        var singleInput = MultiServerMath.WithServerCount(input, 1);
+        var error = singleInput.Validate();
         if (error != null) throw new InvalidOperationException(error);
 
-        double rho = input.Rho;
-        double lambda = input.ArrivalRate;
-        double mu = input.ServiceRate;
+        double rho = singleInput.Rho;
+        double lambda = singleInput.ArrivalRate;
+        double mu = singleInput.ServiceRate;
 
-        // Exact M/M/1 steady-state formulas:
-        // L = ρ/(1-ρ), Lq = ρ²/(1-ρ), W = 1/(μ-λ), Wq = ρ/(μ-λ), P0 = 1-ρ.
-        // Little's law (L = λW and Lq = λWq) is satisfied by these expressions.
-        double l = rho / (1 - rho);
-        double lq = (rho * rho) / (1 - rho);
-        double w = 1.0 / (mu - lambda);
-        double wq = rho / (mu - lambda);
-        double p0 = 1 - rho;
+        // Lq = ρ²/(1-ρ), Wq = Lq/λ, W = Wq + 1/μ, L = λW, P0 = 1-ρ.
+        double lq = (rho * rho) / (1.0 - rho);
+        double wq = lq / lambda;
+        double w = wq + 1.0 / mu;
+        double l = lambda * w;
+        double p0 = 1.0 - rho;
 
         return new QueueMetrics
         {
             ModelName = "M/M/1",
+            ServerCount = 1,
             Rho = rho,
+            OfferedLoad = singleInput.OfferedLoad,
+            IdleProportion = 1.0 - rho,
             L = l,
             Lq = lq,
             W = w,
             Wq = wq,
-            P0 = p0
+            AvgResponseTime = wq,
+            P0 = p0,
+            Ca2 = 1.0,
+            Cs2 = 1.0
         };
     }
 

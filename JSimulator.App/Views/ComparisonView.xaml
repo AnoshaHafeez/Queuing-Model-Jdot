@@ -20,7 +20,7 @@
             <Grid Grid.Row="0">
                 <StackPanel>
                     <TextBlock Text="Simulation report" Style="{StaticResource PageTitleText}" />
-                    <TextBlock Text="Review the latest simulation against its G/G/1 analytical reference." Style="{StaticResource PageSubtitleText}" />
+                    <TextBlock Text="Review the latest simulation against its single- or multi-server analytical reference." Style="{StaticResource PageSubtitleText}" />
                 </StackPanel>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Center" Background="#E9EFFF" CornerRadius="14" Padding="12,6">
                     <TextBlock Text="RESULTS REPORT" Foreground="{StaticResource AccentBrush}" FontSize="10" FontWeight="SemiBold" />
@@ -46,7 +46,7 @@
                             <TextBlock Text="{Binding WarmUpCustomersDiscarded, StringFormat={}{0:N0}}" FontSize="17" FontFamily="Segoe UI Semibold" />
                         </StackPanel>
                         <Border Background="#F4F7FC" CornerRadius="8" Padding="12" Margin="0,20,0,0">
-                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">The analytical column uses the same G/G/1 inputs as the latest simulation. Differences are simulated minus analytical.</TextBlock>
+                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">The analytical column uses the matching Kendall model (M/M/1, M/G/1, G/G/1, M/M/c, M/G/c, or G/G/c) for the latest simulation. Differences are simulated minus analytical.</TextBlock>
                         </Border>
                     </StackPanel>
                 </Border>
@@ -63,7 +63,7 @@
                             <DockPanel Margin="0,0,0,14">
                                 <StackPanel>
                                     <TextBlock Text="Analytical vs. simulated values" Style="{StaticResource CardTitleText}" />
-                                    <TextBlock Text="G/G/1 approximation compared with the latest experiment" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" />
+                                    <TextBlock Text="{Binding AnalyticalModelLabel, StringFormat='{}{0} analytical reference compared with the latest experiment'}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,4,0,0" />
                                 </StackPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="SIMULATED − ANALYTICAL" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10" FontWeight="SemiBold" Margin="12,4,0,0" />
                             </DockPanel>

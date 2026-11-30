@@ -8,10 +8,13 @@ public enum DistributionType
     /// <summary>Memoryless exponential distribution (the "M" in Kendall notation).</summary>
     Exponential,
 
+    /// <summary>Discrete Poisson interarrival lookup (CDF table as used in manual DES examples).</summary>
+    Poisson,
+
     /// <summary>Fixed, constant value with zero variance (the "D" in Kendall notation).</summary>
     Deterministic,
 
-    /// <summary>Continuous uniform distribution over [mean - w, mean + w].</summary>
+    /// <summary>Continuous uniform distribution over [a, b].</summary>
     Uniform,
 
     /// <summary>Normal (Gaussian) distribution, truncated to positive values.</summary>

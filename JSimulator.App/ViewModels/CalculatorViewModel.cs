@@ -14,8 +14,7 @@ namespace JSimulator.App.ViewModels;
 
 public class CalculatorViewModel : ViewModelBase
 {
-    private static readonly string[] Models = { "M/M/1", "M/G/1", "G/G/1" };
-    public IReadOnlyList<string> AvailableModels => Models;
+    public IReadOnlyList<string> AvailableModels => AnalyticalCalculatorFactory.AllModelTypes;
 
     private string _selectedModel = "M/M/1";
     public string SelectedModel
@@ -25,6 +24,18 @@ public class CalculatorViewModel : ViewModelBase
         {
             if (SetProperty(ref _selectedModel, value))
             {
+                if (!IsMultiServerModel)
+                {
+                    _serverCount = 1;
+                    OnPropertyChanged(nameof(ServerCount));
+                }
+                else if (_serverCount < 2)
+                {
+                    _serverCount = 2;
+                    OnPropertyChanged(nameof(ServerCount));
+                }
+
+                OnPropertyChanged(nameof(IsMultiServerModel));
                 OnPropertyChanged(nameof(NeedsServiceVariance));
                 OnPropertyChanged(nameof(NeedsArrivalVariance));
                 Recalculate();
@@ -32,14 +43,166 @@ public class CalculatorViewModel : ViewModelBase
         }
     }
 
-    public bool NeedsServiceVariance => SelectedModel is "M/G/1" or "G/G/1";
-    public bool NeedsArrivalVariance => SelectedModel is "G/G/1";
+    public bool IsMultiServerModel => AnalyticalCalculatorFactory.IsMultiServer(SelectedModel);
+    public bool NeedsServiceVariance => SelectedModel is "M/G/1" or "G/G/1" or "M/G/c" or "G/G/c";
+    public bool NeedsArrivalVariance => SelectedModel is "G/G/1" or "G/G/c";
+
+    private int _serverCount = 1;
+    public int ServerCount
+    {
+        get => _serverCount;
+        set
+        {
+            int sanitized = Math.Max(1, value);
+            if (SetProperty(ref _serverCount, sanitized)) Recalculate();
+        }
+    }
+
+    private bool _useMeanTimes;
+    /// <summary>When true, user inputs mean interarrival/service times (1/λ, 1/μ) instead of rates.</summary>
+    public bool UseMeanTimes
+    {
+        get => _useMeanTimes;
+        set
+        {
+            if (SetProperty(ref _useMeanTimes, value))
+            {
+                OnPropertyChanged(nameof(UseRates));
+                SyncMeansFromRates();
+            }
+        }
+    }
+    public bool UseRates => !UseMeanTimes;
 
     private double _arrivalRate = 4;
-    public double ArrivalRate { get => _arrivalRate; set { if (SetProperty(ref _arrivalRate, value)) Recalculate(); } }
+    public double ArrivalRate
+    {
+        get => _arrivalRate;
+        set
+        {
+            if (SetProperty(ref _arrivalRate, value))
+            {
+                if (value > 0)
+                {
+                    _meanInterarrivalTime = 1.0 / value;
+                    OnPropertyChanged(nameof(MeanInterarrivalTime));
+                }
+                Recalculate();
+            }
+        }
+    }
 
     private double _serviceRate = 5;
-    public double ServiceRate { get => _serviceRate; set { if (SetProperty(ref _serviceRate, value)) Recalculate(); } }
+    public double ServiceRate
+    {
+        get => _serviceRate;
+        set
+        {
+            if (SetProperty(ref _serviceRate, value))
+            {
+                if (value > 0)
+                {
+                    _meanServiceTime = 1.0 / value;
+                    OnPropertyChanged(nameof(MeanServiceTime));
+                }
+                Recalculate();
+            }
+        }
+    }
+
+    private double _meanInterarrivalTime = 0.25;
+    public double MeanInterarrivalTime
+    {
+        get => _meanInterarrivalTime;
+        set
+        {
+            if (SetProperty(ref _meanInterarrivalTime, value))
+            {
+                if (value > 0)
+                {
+                    _arrivalRate = 1.0 / value;
+                    OnPropertyChanged(nameof(ArrivalRate));
+                }
+                Recalculate();
+            }
+        }
+    }
+
+    private double _meanServiceTime = 0.20;
+    public double MeanServiceTime
+    {
+        get => _meanServiceTime;
+        set
+        {
+            if (SetProperty(ref _meanServiceTime, value))
+            {
+                if (value > 0)
+                {
+                    _serviceRate = 1.0 / value;
+                    OnPropertyChanged(nameof(ServiceRate));
+                }
+                Recalculate();
+            }
+        }
+    }
+
+    private bool _useUniformService;
+    public bool UseUniformService
+    {
+        get => _useUniformService;
+        set
+        {
+            if (SetProperty(ref _useUniformService, value))
+            {
+                if (value) ApplyUniformService();
+                OnPropertyChanged(nameof(ShowDirectServiceVariance));
+            }
+        }
+    }
+    public bool ShowDirectServiceVariance => NeedsServiceVariance && !UseUniformService;
+
+    private double _serviceMin = 6.0;
+    public double ServiceMin
+    {
+        get => _serviceMin;
+        set { if (SetProperty(ref _serviceMin, value) && UseUniformService) ApplyUniformService(); }
+    }
+
+    private double _serviceMax = 12.0;
+    public double ServiceMax
+    {
+        get => _serviceMax;
+        set { if (SetProperty(ref _serviceMax, value) && UseUniformService) ApplyUniformService(); }
+    }
+
+    private bool _useUniformArrival;
+    public bool UseUniformArrival
+    {
+        get => _useUniformArrival;
+        set
+        {
+            if (SetProperty(ref _useUniformArrival, value))
+            {
+                if (value) ApplyUniformArrival();
+                OnPropertyChanged(nameof(ShowDirectArrivalVariance));
+            }
+        }
+    }
+    public bool ShowDirectArrivalVariance => NeedsArrivalVariance && !UseUniformArrival;
+
+    private double _arrivalMin = 4.0;
+    public double ArrivalMin
+    {
+        get => _arrivalMin;
+        set { if (SetProperty(ref _arrivalMin, value) && UseUniformArrival) ApplyUniformArrival(); }
+    }
+
+    private double _arrivalMax = 10.0;
+    public double ArrivalMax
+    {
+        get => _arrivalMax;
+        set { if (SetProperty(ref _arrivalMax, value) && UseUniformArrival) ApplyUniformArrival(); }
+    }
 
     private double _serviceTimeVariance = 0.04;
     public double ServiceTimeVariance { get => _serviceTimeVariance; set { if (SetProperty(ref _serviceTimeVariance, value)) Recalculate(); } }
@@ -61,16 +224,11 @@ public class CalculatorViewModel : ViewModelBase
     public string? ReportStatus { get => _reportStatus; private set => SetProperty(ref _reportStatus, value); }
 
     private string? _dataImportSummary;
-    /// <summary>Explains the source and units of inputs most recently loaded from J. Data.</summary>
     public string? DataImportSummary { get => _dataImportSummary; private set => SetProperty(ref _dataImportSummary, value); }
     public bool HasDataImportSummary => !string.IsNullOrEmpty(DataImportSummary);
 
     private bool _usesImportedMinuteData;
-    /// <summary>
-    /// Results derived from the J. Data worksheet use minutes, while manual input
-    /// continues to use the application's configured unit label.
-    /// </summary>
-    public string TimeUnitLabel => _usesImportedMinuteData ? "minutes" : Services.SettingsService.Instance.TimeUnitLabel;
+    public string TimeUnitLabel => _usesImportedMinuteData ? "minutes" : SettingsService.Instance.TimeUnitLabel;
 
     public RelayCommand ExportReportCommand { get; }
     public RelayCommand ImportDataCommand { get; }
@@ -82,24 +240,55 @@ public class CalculatorViewModel : ViewModelBase
         BuildPlotSkeleton();
         Recalculate();
 
-        // Metrics.L/Lq/W/Wq are formatted via MetricFormatConverter using the
-        // Settings-page decimal precision. Changing that setting doesn't touch
-        // Metrics itself, so re-raise its change notification to force the
-        // bound TextBlocks to re-format with the new precision immediately.
-        Services.SettingsService.Instance.PropertyChanged += (_, e) =>
+        SettingsService.Instance.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(Services.SettingsService.DecimalPlaces))
+            if (e.PropertyName == nameof(SettingsService.DecimalPlaces))
                 OnPropertyChanged(nameof(Metrics));
-            if (e.PropertyName == nameof(Services.SettingsService.TimeUnitLabel) && !_usesImportedMinuteData)
+            if (e.PropertyName == nameof(SettingsService.TimeUnitLabel) && !_usesImportedMinuteData)
                 OnPropertyChanged(nameof(TimeUnitLabel));
         };
     }
 
-    /// <summary>
-    /// Imports J. Data's Date, Arrival_Time, Service_In, and Service_Out columns.
-    /// Observed timestamps rarely follow exponential distributions exactly, so the
-    /// calculator selects G/G/1 and uses their empirical variances by default.
-    /// </summary>
+    private void SyncMeansFromRates()
+    {
+        if (_arrivalRate > 0) _meanInterarrivalTime = 1.0 / _arrivalRate;
+        if (_serviceRate > 0) _meanServiceTime = 1.0 / _serviceRate;
+        OnPropertyChanged(nameof(MeanInterarrivalTime));
+        OnPropertyChanged(nameof(MeanServiceTime));
+    }
+
+    private void ApplyUniformService()
+    {
+        double mean = (ServiceMin + ServiceMax) / 2.0;
+        double variance = Math.Pow(ServiceMax - ServiceMin, 2) / 12.0;
+        if (mean > 0)
+        {
+            _meanServiceTime = mean;
+            _serviceRate = 1.0 / mean;
+            OnPropertyChanged(nameof(MeanServiceTime));
+            OnPropertyChanged(nameof(ServiceRate));
+        }
+        _serviceTimeVariance = variance;
+        OnPropertyChanged(nameof(ServiceTimeVariance));
+        Recalculate();
+    }
+
+    private void ApplyUniformArrival()
+    {
+        double mean = (ArrivalMin + ArrivalMax) / 2.0;
+        double variance = Math.Pow(ArrivalMax - ArrivalMin, 2) / 12.0;
+        if (mean > 0)
+        {
+            _meanInterarrivalTime = mean;
+            _arrivalRate = 1.0 / mean;
+            OnPropertyChanged(nameof(MeanInterarrivalTime));
+            OnPropertyChanged(nameof(ArrivalRate));
+        }
+        _arrivalTimeVariance = variance;
+        OnPropertyChanged(nameof(ArrivalTimeVariance));
+        Recalculate();
+    }
+
     private void ImportExcelData()
     {
         var dialog = new OpenFileDialog
@@ -115,23 +304,26 @@ public class CalculatorViewModel : ViewModelBase
         {
             var imported = QueueExcelDataImporter.Import(dialog.FileName);
 
-            // Apply all four estimates together. Calling the public setters one at
-            // a time would recalculate transient combinations of old/new values.
             _arrivalRate = imported.ArrivalRate;
             _serviceRate = imported.ServiceRate;
             _arrivalTimeVariance = imported.ArrivalTimeVariance;
             _serviceTimeVariance = imported.ServiceTimeVariance;
             _usesImportedMinuteData = true;
+            _useUniformArrival = false;
+            _useUniformService = false;
 
+            SyncMeansFromRates();
             OnPropertyChanged(nameof(ArrivalRate));
             OnPropertyChanged(nameof(ServiceRate));
             OnPropertyChanged(nameof(ArrivalTimeVariance));
             OnPropertyChanged(nameof(ServiceTimeVariance));
             OnPropertyChanged(nameof(TimeUnitLabel));
+            OnPropertyChanged(nameof(UseUniformArrival));
+            OnPropertyChanged(nameof(UseUniformService));
+            OnPropertyChanged(nameof(ShowDirectArrivalVariance));
+            OnPropertyChanged(nameof(ShowDirectServiceVariance));
 
-            // G/G/1 is the appropriate default for measured arrival and service
-            // sequences; M/M/1 and M/G/1 remain available if their assumptions fit.
-            SelectedModel = "G/G/1";
+            SelectedModel = ServerCount > 1 ? "G/G/c" : "G/G/1";
             Recalculate();
 
             DataImportSummary =
@@ -139,8 +331,6 @@ public class CalculatorViewModel : ViewModelBase
                 "Rates are customers/minute; time results and variances are in minutes and minutes².";
             OnPropertyChanged(nameof(HasDataImportSummary));
 
-            // Broadcast the same validated estimates so the other two analysis
-            // workspaces update without requiring the user to import again.
             ImportedQueueProfile.Instance.Publish(imported);
         }
         catch (Exception ex)
@@ -156,7 +346,7 @@ public class CalculatorViewModel : ViewModelBase
     {
         try
         {
-            var defaultFolder = Services.SettingsService.Instance.DefaultExportFolder;
+            var defaultFolder = SettingsService.Instance.DefaultExportFolder;
             var dialog = new SaveFileDialog
             {
                 Filter = "PDF Report (*.pdf)|*.pdf",
@@ -173,12 +363,12 @@ public class CalculatorViewModel : ViewModelBase
             }
             catch
             {
-                // Chart export is best-effort; report still generates without it.
+                // Best-effort chart embedding
             }
 
             var data = new ReportData
             {
-                Title = $"{SelectedModel} Queueing Analysis",
+                Title = $"{Metrics.ModelName} Queueing Analysis",
                 Input = input,
                 Results = new List<QueueMetrics> { Metrics },
                 ChartImage = chartBytes,
@@ -194,12 +384,6 @@ public class CalculatorViewModel : ViewModelBase
         }
     }
 
-    /// <summary>
-    /// Renders a plot to PNG using a light, print-friendly palette instead of
-    /// the app's dark on-screen theme, so the chart stays readable when
-    /// embedded on a white PDF page. Colors are swapped temporarily and
-    /// restored afterwards; the on-screen chart is unaffected.
-    /// </summary>
     private static byte[] ExportChartForPrint(PlotModel model)
     {
         var originalBackground = model.Background;
@@ -232,48 +416,64 @@ public class CalculatorViewModel : ViewModelBase
 
     private QueueInput BuildInput(double arrivalRate)
     {
+        int effectiveC = IsMultiServerModel ? Math.Max(1, ServerCount) : 1;
         return new QueueInput
         {
             ArrivalRate = arrivalRate,
             ServiceRate = ServiceRate,
-            ServiceTimeVariance = SelectedModel == "M/M/1" ? Math.Pow(1.0 / ServiceRate, 2) : ServiceTimeVariance,
-            ArrivalTimeVariance = SelectedModel switch
-            {
-                "M/M/1" or "M/G/1" => Math.Pow(1.0 / arrivalRate, 2), // Poisson arrivals => Ca^2 = 1
-                _ => ArrivalTimeVariance
-            }
+            ServerCount = effectiveC,
+            ServiceTimeVariance = SelectedModel is "M/M/1" or "M/M/c"
+                ? (ServiceRate > 0 ? Math.Pow(1.0 / ServiceRate, 2) : 0.0)
+                : ServiceTimeVariance,
+            ArrivalTimeVariance = SelectedModel is "M/M/1" or "M/G/1" or "M/M/c" or "M/G/c"
+                ? (arrivalRate > 0 ? Math.Pow(1.0 / arrivalRate, 2) : 0.0)
+                : ArrivalTimeVariance
         };
     }
 
-    private QueueMetrics CalculateFor(QueueInput input) => SelectedModel switch
-    {
-        "M/M/1" => MM1Calculator.Calculate(input),
-        "M/G/1" => MG1Calculator.Calculate(input),
-        _ => GG1Calculator.Calculate(input)
-    };
+    private QueueMetrics CalculateFor(QueueInput input) =>
+        AnalyticalCalculatorFactory.Calculate(SelectedModel, input);
 
     private void Recalculate()
     {
         try
         {
+            if (UseUniformService && ServiceMax < ServiceMin)
+            {
+                ErrorMessage = "Service Uniform Max (b) must be >= Min (a).";
+                OnPropertyChanged(nameof(HasError));
+                RelayCommand.RaiseCanExecuteChanged();
+                return;
+            }
+            if (UseUniformArrival && ArrivalMax < ArrivalMin)
+            {
+                ErrorMessage = "Arrival Uniform Max (b) must be >= Min (a).";
+                OnPropertyChanged(nameof(HasError));
+                RelayCommand.RaiseCanExecuteChanged();
+                return;
+            }
+
             var input = BuildInput(ArrivalRate);
             var error = input.Validate();
             if (error != null)
             {
                 ErrorMessage = error;
                 OnPropertyChanged(nameof(HasError));
+                RelayCommand.RaiseCanExecuteChanged();
                 return;
             }
 
             Metrics = CalculateFor(input);
             ErrorMessage = null;
             OnPropertyChanged(nameof(HasError));
+            RelayCommand.RaiseCanExecuteChanged();
             UpdateSensitivityPlot();
         }
         catch (Exception ex)
         {
             ErrorMessage = ex.Message;
             OnPropertyChanged(nameof(HasError));
+            RelayCommand.RaiseCanExecuteChanged();
         }
     }
 
@@ -324,9 +524,10 @@ public class CalculatorViewModel : ViewModelBase
         line.Points.Clear();
         point.Points.Clear();
 
+        int effectiveC = IsMultiServerModel ? Math.Max(1, ServerCount) : 1;
         for (double rho = 0.05; rho <= 0.95; rho += 0.02)
         {
-            double lambda = rho * ServiceRate;
+            double lambda = rho * effectiveC * ServiceRate;
             try
             {
                 var input = BuildInput(lambda);
@@ -336,7 +537,7 @@ public class CalculatorViewModel : ViewModelBase
             }
             catch
             {
-                // Skip unstable/invalid points in the sweep.
+                // Skip unstable/invalid points
             }
         }
 

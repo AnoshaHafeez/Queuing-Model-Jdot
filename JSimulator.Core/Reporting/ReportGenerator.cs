@@ -121,7 +121,7 @@ public static class ReportGenerator
                 Row("Mean interarrival time", $"{input.MeanInterarrivalTime:N4}", "Mean service time", $"{input.MeanServiceTime:N4}");
                 Row("Arrival time variance", $"{input.ArrivalTimeVariance:N4}", "Service time variance", $"{input.ServiceTimeVariance:N4}");
                 Row("Ca² (arrival SCV)", $"{input.ArrivalScv:N4}", "Cs² (service SCV)", $"{input.ServiceScv:N4}");
-                Row("Traffic intensity (ρ)", $"{input.Rho:P2}", "Arrival distribution", $"{input.ArrivalDistribution}");
+                Row("Servers (c)", $"{input.ServerCount}", "Traffic intensity (ρ)", $"{input.Rho:P2}");
             });
         });
     }

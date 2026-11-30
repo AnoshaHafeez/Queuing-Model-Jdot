@@ -1,24 +1,27 @@
 namespace JSimulator.Core.Models;
 
 /// <summary>
-/// Parameters describing a single-server queueing system.
-/// Not every field is used by every model: M/M/1 only needs
-/// <see cref="ArrivalRate"/> and <see cref="ServiceRate"/>; M/G/1 additionally
-/// needs <see cref="ServiceTimeVariance"/>; G/G/1 additionally needs
-/// <see cref="ArrivalTimeVariance"/>.
+/// Parameters describing a single- or multi-server queueing system.
+/// Not every field is used by every model: M/M/1 and M/M/c only need
+/// <see cref="ArrivalRate"/>, <see cref="ServiceRate"/>, and <see cref="ServerCount"/>;
+/// M/G/1 and M/G/c additionally need <see cref="ServiceTimeVariance"/>;
+/// G/G/1 and G/G/c additionally need <see cref="ArrivalTimeVariance"/>.
 /// </summary>
 public class QueueInput
 {
     /// <summary>Mean arrival rate, λ (customers per unit time).</summary>
     public double ArrivalRate { get; set; }
 
-    /// <summary>Mean service rate, μ (customers per unit time).</summary>
+    /// <summary>Mean service rate per server, μ (customers per unit time).</summary>
     public double ServiceRate { get; set; }
 
-    /// <summary>Variance of the service time distribution. Required for M/G/1 and G/G/1.</summary>
+    /// <summary>Number of identical parallel servers, c (must be >= 1).</summary>
+    public int ServerCount { get; set; } = 1;
+
+    /// <summary>Variance of the service time distribution (σs²). Required for M/G/* and G/G/*.</summary>
     public double ServiceTimeVariance { get; set; }
 
-    /// <summary>Variance of the interarrival time distribution. Required for G/G/1.</summary>
+    /// <summary>Variance of the interarrival time distribution (σa²). Required for G/G/*.</summary>
     public double ArrivalTimeVariance { get; set; }
 
     /// <summary>Distribution family used to generate interarrival times in the simulation.</summary>
@@ -33,21 +36,37 @@ public class QueueInput
     /// <summary>Mean interarrival time, E[A] = 1/λ.</summary>
     public double MeanInterarrivalTime => ArrivalRate > 0 ? 1.0 / ArrivalRate : 0.0;
 
-    /// <summary>Traffic intensity, ρ = λ/μ. Must be less than 1 for a stable (non-exploding) queue.</summary>
-    public double Rho => ServiceRate > 0 ? ArrivalRate / ServiceRate : double.PositiveInfinity;
+    /// <summary>Offered load (traffic intensity in Erlangs), a = λ/μ.</summary>
+    public double OfferedLoad => ServiceRate > 0 ? ArrivalRate / ServiceRate : double.PositiveInfinity;
 
-    /// <summary>Squared coefficient of variation of service time, Cs² = Var(S)/E[S]².</summary>
+    /// <summary>Server utilization factor, ρ = λ/(c·μ). Must be less than 1 for stability.</summary>
+    public double Rho => (ServiceRate > 0 && ServerCount > 0)
+        ? ArrivalRate / (ServerCount * ServiceRate)
+        : double.PositiveInfinity;
+
+    /// <summary>Proportion of time each server is idle on average, 1 - ρ.</summary>
+    public double IdleProportion => Math.Max(0.0, 1.0 - Rho);
+
+    /// <summary>Squared coefficient of variation of service time, Cs² = σs² / E[S]².</summary>
     public double ServiceScv => MeanServiceTime > 0 ? ServiceTimeVariance / (MeanServiceTime * MeanServiceTime) : 0.0;
 
-    /// <summary>Squared coefficient of variation of interarrival time, Ca² = Var(A)/E[A]².</summary>
+    /// <summary>Squared coefficient of variation of interarrival time, Ca² = σa² / E[A]².</summary>
     public double ArrivalScv => MeanInterarrivalTime > 0 ? ArrivalTimeVariance / (MeanInterarrivalTime * MeanInterarrivalTime) : 0.0;
 
-    /// <summary>Basic validation shared by all calculators. Returns null if valid, otherwise an error message.</summary>
-    public string? Validate()
+    /// <summary>Basic validation shared by all analytical calculators. Returns null if valid, otherwise an error message.</summary>
+    public string? Validate() => Validate(requireStability: true);
+
+    /// <summary>Validates inputs; simulation runs may allow ρ >= 1 for transient/finite-horizon inspection.</summary>
+    public string? Validate(bool requireStability)
     {
+        if (ServerCount < 1) return "Number of servers (c) must be at least 1.";
         if (ArrivalRate <= 0) return "Arrival rate (λ) must be greater than 0.";
         if (ServiceRate <= 0) return "Service rate (μ) must be greater than 0.";
-        if (Rho >= 1.0) return $"System is unstable: ρ = λ/μ = {Rho:F3} must be less than 1.";
+        if (requireStability && Rho >= 1.0)
+        {
+            string denom = ServerCount == 1 ? "μ" : $"c·μ ({ServerCount}×{ServiceRate:F4})";
+            return $"System is unstable: ρ = λ/({denom}) = {Rho:F4} ≥ 1. Queue will grow without bound — stop here per stability check.";
+        }
         if (ServiceTimeVariance < 0) return "Service time variance cannot be negative.";
         if (ArrivalTimeVariance < 0) return "Arrival time variance cannot be negative.";
         return null;
