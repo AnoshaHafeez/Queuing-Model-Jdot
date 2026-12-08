@@ -58,6 +58,7 @@ public class DiscreteEventSimulator
     private int _nextCustomerId;
     private int _plannedGeneratedCount;
     private int _plannedCount;
+    private double? _clockStopLimit;
     private int _maxQueueLength;
     private double _clock;
     private int _eventsProcessed;
@@ -114,17 +115,45 @@ public class DiscreteEventSimulator
 
         _priorityRand = config.Seed.HasValue ? new Random(config.Seed.Value + 202) : new Random();
 
-        _plannedCount = config.ScriptedCustomers?.Count ?? config.CustomerCount;
-        if (_plannedCount < 0) _plannedCount = 0;
+        // Determine stochastic stopping rule:
+        // 1) Scripted list -> fixed list length
+        // 2) Poisson arrivals -> table length up to CDF = 1.0000
+        // 3) Clock StopTime specified -> generate arrivals until ArrivalTime <= StopTime
+        // 4) Fallback -> configured CustomerCount
+        if (config.ScriptedCustomers != null)
+        {
+            _clockStopLimit = null;
+            _plannedCount = config.ScriptedCustomers.Count;
+        }
+        else if (config.Input.ArrivalDistribution == DistributionType.Poisson &&
+                 config.UsePoissonCdfStop && !config.StopTime.HasValue)
+        {
+            _clockStopLimit = null;
+            _plannedCount = _arrivalGen.PoissonLookupTable.Count;
+        }
+        else if (config.StopTime.HasValue && config.StopTime.Value > 0)
+        {
+            _clockStopLimit = config.StopTime.Value;
+            _plannedCount = 10_000; // Safety cap for continuous clock mode
+        }
+        else
+        {
+            _clockStopLimit = null;
+            _plannedCount = Math.Max(0, config.CustomerCount);
+        }
 
         _history.Add(new QueueHistoryPoint(0.0, 0, 0, 0));
 
         if (_plannedCount > 0)
         {
-            var first = CreatePlannedCustomer(_nextCustomerId++, 0, 0.0, isFirst: true);
-            _plannedGeneratedCount = 1;
-            _customers.Add(first);
-            EnqueueEvent(first.ArrivalTime, EventKind.Arrival, first, 0, 0);
+            var first = CreatePlannedCustomer(_nextCustomerId, 0, 0.0, isFirst: true);
+            if (!_clockStopLimit.HasValue || first.ArrivalTime <= _clockStopLimit.Value)
+            {
+                _nextCustomerId++;
+                _plannedGeneratedCount = 1;
+                _customers.Add(first);
+                EnqueueEvent(first.ArrivalTime, EventKind.Arrival, first, 0, 0);
+            }
         }
 
         _initialized = true;
@@ -172,9 +201,9 @@ public class DiscreteEventSimulator
     {
         if (!_initialized) throw new InvalidOperationException("Initialize simulation first.");
 
-        double serviceTime = customServiceTime is > 0
-            ? customServiceTime.Value
-            : _serviceGen.Next(allowZero: false);
+        VariateTrace serviceTrace = customServiceTime is > 0
+            ? new VariateTrace(customServiceTime.Value, null, $"Manual = {customServiceTime.Value:F3}")
+            : _serviceGen.NextWithTrace(allowZero: false);
 
         int clampedPriority = _config.Discipline == QueueDiscipline.Fifo
             ? 1
@@ -188,11 +217,14 @@ public class DiscreteEventSimulator
             Id = _nextCustomerId++,
             InterarrivalTime = interarrival,
             ArrivalTime = _clock,
-            ServiceTime = serviceTime,
-            RemainingServiceTime = serviceTime,
+            ServiceTime = serviceTrace.Value,
+            RemainingServiceTime = serviceTrace.Value,
             Priority = clampedPriority,
             Status = CustomerStatus.Generated,
-            IsManual = true
+            IsManual = true,
+            ArrivalFormula = $"Manual insert at T = {_clock:F3}",
+            ServiceRandom = serviceTrace.RandomNumber,
+            ServiceFormula = serviceTrace.FormulaTrace
         };
 
         _customers.Add(manual);
@@ -383,20 +415,27 @@ public class DiscreteEventSimulator
             PrioritySummaries = prioritySummaries,
             GanttSegments = allSegments,
             QueueHistory = _history.ToList(),
-            EventLog = _eventLog.TakeLast(100).ToList()
+            EventLog = _eventLog.TakeLast(100).ToList(),
+            PoissonLookupTable = _arrivalGen.PoissonLookupTable,
+            ArrivalFormulaSummary = DescribeFormula("Arrival", _config.Input.ArrivalDistribution, _config.Input.ArrivalRate, _config.Input.MeanInterarrivalTime, _config.ArrivalMin, _config.ArrivalMax),
+            ServiceFormulaSummary = DescribeFormula("Service", _config.Input.ServiceDistribution, _config.Input.ServiceRate, _config.Input.MeanServiceTime, _config.ServiceMin, _config.ServiceMax)
         };
     }
 
     private void HandleArrival(SimCustomerRecord customer)
     {
-        // Schedule next planned arrival when this customer arrives (per Hand Simulation algorithm).
+        // Schedule next planned arrival when this customer arrives (stop when Poisson count reached or Clock > StopTime).
         if (!customer.IsManual && _plannedGeneratedCount < _plannedCount)
         {
             int scriptIndex = _plannedGeneratedCount;
-            _plannedGeneratedCount++;
-            var next = CreatePlannedCustomer(_nextCustomerId++, scriptIndex, _clock, isFirst: false);
-            _customers.Add(next);
-            EnqueueEvent(next.ArrivalTime, EventKind.Arrival, next, 0, 0);
+            var next = CreatePlannedCustomer(_nextCustomerId, scriptIndex, _clock, isFirst: false);
+            if (!_clockStopLimit.HasValue || next.ArrivalTime <= _clockStopLimit.Value)
+            {
+                _nextCustomerId++;
+                _plannedGeneratedCount++;
+                _customers.Add(next);
+                EnqueueEvent(next.ArrivalTime, EventKind.Arrival, next, 0, 0);
+            }
         }
 
         AssignOrQueueCustomer(customer);
@@ -598,26 +637,59 @@ public class DiscreteEventSimulator
                 ServiceTime = scripted.ServiceTime,
                 RemainingServiceTime = scripted.ServiceTime,
                 Priority = scripted.Priority,
-                Status = CustomerStatus.Generated
+                Status = CustomerStatus.Generated,
+                ArrivalFormula = "Scripted",
+                ServiceFormula = "Scripted"
             };
         }
 
-        double interarrival = (isFirst && _config.FirstArrivalAtZero) ? 0.0 : _arrivalGen.Next(allowZero: true);
-        double arrivalTime = (isFirst && _config.FirstArrivalAtZero) ? 0.0 : currentClock + interarrival;
-        double serviceTime = _serviceGen.Next(allowZero: false);
+        bool firstAtZero = isFirst && _config.FirstArrivalAtZero;
+        VariateTrace arrTrace = firstAtZero
+            ? new VariateTrace(0.0, null, "First customer arrives at T = 0")
+            : _arrivalGen.NextWithTrace(allowZero: true);
+
+        double arrivalTime = firstAtZero ? 0.0 : currentClock + arrTrace.Value;
+        VariateTrace svcTrace = _serviceGen.NextWithTrace(allowZero: false);
         int priority = _config.Discipline == QueueDiscipline.Fifo ? 1 : GeneratePriority();
 
         return new SimCustomerRecord
         {
             Id = id,
-            InterarrivalTime = interarrival,
+            InterarrivalTime = arrTrace.Value,
             ArrivalTime = arrivalTime,
-            ServiceTime = serviceTime,
-            RemainingServiceTime = serviceTime,
+            ServiceTime = svcTrace.Value,
+            RemainingServiceTime = svcTrace.Value,
             Priority = priority,
-            Status = CustomerStatus.Generated
+            Status = CustomerStatus.Generated,
+            ArrivalRandom = arrTrace.RandomNumber,
+            ArrivalFormula = arrTrace.FormulaTrace,
+            ServiceRandom = svcTrace.RandomNumber,
+            ServiceFormula = svcTrace.FormulaTrace
         };
     }
+
+    private static string DescribeFormula(
+        string kind,
+        DistributionType dist,
+        double rate,
+        double mean,
+        double? min,
+        double? max) => dist switch
+    {
+        DistributionType.Poisson =>
+            $"{kind} (Poisson Lookup): P(x) = e^(-{mean:F2})·{mean:F2}^x / x!, stop when CDF = 1.0000; match R ∈ [Cum Prob Lookup, Cum Prob]",
+        DistributionType.Exponential =>
+            $"{kind} (Exponential): X = -ln(R) / {rate:F4} = -{mean:F2} · ln(R)",
+        DistributionType.Uniform when min.HasValue && max.HasValue =>
+            $"{kind} (Uniform [{min:F2}, {max:F2}]): X = {min:F2} + ({max:F2} - {min:F2}) · R",
+        DistributionType.Uniform =>
+            $"{kind} (Uniform): X = a + (b - a) · R (mean = {mean:F2})",
+        DistributionType.Normal =>
+            $"{kind} (Normal): X = {mean:F2} + Z · σ",
+        DistributionType.Gamma =>
+            $"{kind} (Gamma): X = scale · Gamma(shape) (mean = {mean:F2})",
+        _ => $"{kind} (Deterministic): X = {mean:F2}"
+    };
 
     private int GeneratePriority()
     {

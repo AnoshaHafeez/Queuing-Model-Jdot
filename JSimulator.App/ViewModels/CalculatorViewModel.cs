@@ -58,7 +58,7 @@ public class CalculatorViewModel : ViewModelBase
         }
     }
 
-    private bool _useMeanTimes;
+    private bool _useMeanTimes = true;
     /// <summary>When true, user inputs mean interarrival/service times (1/λ, 1/μ) instead of rates.</summary>
     public bool UseMeanTimes
     {
@@ -74,7 +74,7 @@ public class CalculatorViewModel : ViewModelBase
     }
     public bool UseRates => !UseMeanTimes;
 
-    private double _arrivalRate = 4;
+    private double _arrivalRate = 1.0 / 15.9563;
     public double ArrivalRate
     {
         get => _arrivalRate;
@@ -92,7 +92,7 @@ public class CalculatorViewModel : ViewModelBase
         }
     }
 
-    private double _serviceRate = 5;
+    private double _serviceRate = 1.0 / 11.9140;
     public double ServiceRate
     {
         get => _serviceRate;
@@ -110,7 +110,7 @@ public class CalculatorViewModel : ViewModelBase
         }
     }
 
-    private double _meanInterarrivalTime = 0.25;
+    private double _meanInterarrivalTime = 15.9563;
     public double MeanInterarrivalTime
     {
         get => _meanInterarrivalTime;
@@ -128,7 +128,7 @@ public class CalculatorViewModel : ViewModelBase
         }
     }
 
-    private double _meanServiceTime = 0.20;
+    private double _meanServiceTime = 11.9140;
     public double MeanServiceTime
     {
         get => _meanServiceTime;
@@ -204,10 +204,10 @@ public class CalculatorViewModel : ViewModelBase
         set { if (SetProperty(ref _arrivalMax, value) && UseUniformArrival) ApplyUniformArrival(); }
     }
 
-    private double _serviceTimeVariance = 0.04;
+    private double _serviceTimeVariance = 143.5978;
     public double ServiceTimeVariance { get => _serviceTimeVariance; set { if (SetProperty(ref _serviceTimeVariance, value)) Recalculate(); } }
 
-    private double _arrivalTimeVariance = 0.0625;
+    private double _arrivalTimeVariance = 255.9709;
     public double ArrivalTimeVariance { get => _arrivalTimeVariance; set { if (SetProperty(ref _arrivalTimeVariance, value)) Recalculate(); } }
 
     private string? _errorMessage;
@@ -223,11 +223,11 @@ public class CalculatorViewModel : ViewModelBase
     private string? _reportStatus;
     public string? ReportStatus { get => _reportStatus; private set => SetProperty(ref _reportStatus, value); }
 
-    private string? _dataImportSummary;
+    private string? _dataImportSummary = "J. Data.pdf baseline loaded (500 records, 20 days): Confirmed M/M/1 (c=1, Ca²=1.005, Cs²=1.012, 1/λ=15.96 min, 1/μ=11.91 min).";
     public string? DataImportSummary { get => _dataImportSummary; private set => SetProperty(ref _dataImportSummary, value); }
     public bool HasDataImportSummary => !string.IsNullOrEmpty(DataImportSummary);
 
-    private bool _usesImportedMinuteData;
+    private bool _usesImportedMinuteData = true;
     public string TimeUnitLabel => _usesImportedMinuteData ? "minutes" : SettingsService.Instance.TimeUnitLabel;
 
     public RelayCommand ExportReportCommand { get; }

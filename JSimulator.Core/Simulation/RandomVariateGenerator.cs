@@ -3,10 +3,19 @@ using JSimulator.Core.Models;
 namespace JSimulator.Core.Simulation;
 
 /// <summary>
-/// Generates non-negative random variates for a chosen distribution family:
-/// Exponential (-mean * ln(1-U)), Poisson (discrete CDF inverse lookup),
-/// Uniform (a + (b-a)*U), Normal (Box-Muller), Gamma (Marsaglia-Tsang),
-/// and Deterministic.
+/// Captures the generated variate together with the underlying uniform random
+/// number R and the human-readable formula evaluation for inspection.
+/// </summary>
+public readonly record struct VariateTrace(double Value, double? RandomNumber, string FormulaTrace);
+
+/// <summary>
+/// Generates random variates using standard textbook / course formulas:
+/// - Exponential : X = -ln(R) / rate = -mean * ln(R)
+/// - Poisson     : Discrete CDF lookup table (P(x) = e^(-λ)·λ^x / x!, stopping when CDF = 1.0000)
+/// - Uniform     : X = a + (b - a) * R
+/// - Normal      : Box-Muller transform X = mean + Z * σ
+/// - Gamma       : Marsaglia-Tsang shape-scale transform
+/// - Deterministic: Constant X = mean
 /// </summary>
 public class RandomVariateGenerator
 {
@@ -16,6 +25,9 @@ public class RandomVariateGenerator
     private readonly double _variance;
     private readonly double? _uniformMin;
     private readonly double? _uniformMax;
+    private readonly IReadOnlyList<PoissonLookupRow> _poissonTable;
+
+    public IReadOnlyList<PoissonLookupRow> PoissonLookupTable => _poissonTable;
 
     public RandomVariateGenerator(
         DistributionType distribution,
@@ -34,6 +46,9 @@ public class RandomVariateGenerator
         _uniformMin = uniformMin;
         _uniformMax = uniformMax;
         _random = seed.HasValue ? new Random(seed.Value) : new Random();
+        _poissonTable = distribution == DistributionType.Poisson
+            ? BuildPoissonCdfLookupTable(mean)
+            : Array.Empty<PoissonLookupRow>();
     }
 
     public static RandomVariateGenerator CreateUniform(double min, double max, int? seed = null)
@@ -45,112 +60,146 @@ public class RandomVariateGenerator
     }
 
     /// <summary>Draws the next random variate.</summary>
-    public double Next(bool allowZero = false)
+    public double Next(bool allowZero = false) => NextWithTrace(allowZero).Value;
+
+    /// <summary>Draws the next random variate together with R and exact formula trace.</summary>
+    public VariateTrace NextWithTrace(bool allowZero = false)
     {
         const double floor = 1e-6;
-        double value = _distribution switch
+        VariateTrace result = _distribution switch
         {
-            DistributionType.Deterministic => _mean,
-            DistributionType.Exponential => NextExponential(_mean),
-            DistributionType.Poisson => NextPoisson(_mean),
-            DistributionType.Uniform => NextUniform(_mean, _variance),
-            DistributionType.Normal => NextNormal(_mean, _variance),
-            DistributionType.Gamma => NextGamma(_mean, _variance),
-            _ => NextExponential(_mean)
+            DistributionType.Deterministic => new VariateTrace(_mean, null, $"Constant = {_mean:F3}"),
+            DistributionType.Exponential => NextExponentialWithTrace(_mean),
+            DistributionType.Poisson => NextPoissonFromLookupWithTrace(_poissonTable),
+            DistributionType.Uniform => NextUniformWithTrace(_mean, _variance),
+            DistributionType.Normal => NextNormalWithTrace(_mean, _variance),
+            DistributionType.Gamma => NextGammaWithTrace(_mean, _variance),
+            _ => NextExponentialWithTrace(_mean)
         };
 
+        double clamped = result.Value;
         if (allowZero || _distribution == DistributionType.Poisson)
-            return value < 0 ? 0.0 : value;
+            clamped = clamped < 0 ? 0.0 : clamped;
+        else if (clamped < floor)
+            clamped = floor;
 
-        return value < floor ? floor : value;
-    }
-
-    private double NextExponential(double mean)
-    {
-        double u = 1.0 - _random.NextDouble(); // in (0, 1]
-        return -mean * Math.Log(u);
+        return result with { Value = clamped };
     }
 
     /// <summary>
-    /// Inverse-CDF lookup on the discrete Poisson(λ) distribution, matching the
-    /// cumulative-probability table method in manual DES notes.
+    /// Builds the exact Poisson CDF lookup table stopping when 4-decimal CDF reaches 1.0000:
+    /// P(X = x) = e^(-λ) · λ^x / x!, CumProb(x) = Σ P(i), CumProbLookup(x) = prev CumProb + 0.0001.
     /// </summary>
-    private double NextPoisson(double lambda)
+    public static IReadOnlyList<PoissonLookupRow> BuildPoissonCdfLookupTable(double lambda)
     {
-        double u = _random.NextDouble();
-        double p = Math.Exp(-lambda);
-        double cdf = p;
-        int k = 0;
+        if (lambda <= 0) throw new ArgumentException("Poisson λ must be > 0.", nameof(lambda));
 
-        // Guard upper bound for numerical safety when lambda is large.
-        int maxK = Math.Max(100, (int)(lambda + 10 * Math.Sqrt(lambda) + 20));
-        while (u > cdf && k < maxK)
-        {
-            k++;
-            p *= lambda / k;
-            cdf += p;
-        }
-        return k;
-    }
+        var rows = new List<PoissonLookupRow>();
+        double pmf = Math.Exp(-lambda);
+        double cdf = pmf;
+        double prevRoundedCdf = 0.0;
 
-    /// <summary>
-    /// Builds a Poisson cumulative-probability lookup table (for display/inspection).
-    /// </summary>
-    public static IReadOnlyList<(int Value, double Pmf, double Cdf)> BuildPoissonCdfTable(double lambda)
-    {
-        var rows = new List<(int, double, double)>();
-        double p = Math.Exp(-lambda);
-        double cdf = p;
-        int k = 0;
-        while (cdf < 0.9999 && k < 50)
+        const int safetyMaxRows = 500;
+        for (int x = 0; x < safetyMaxRows; x++)
         {
-            rows.Add((k, p, cdf));
-            k++;
-            p *= lambda / k;
-            cdf += p;
+            double roundedCdf = Math.Min(1.0, Math.Round(cdf, 4, MidpointRounding.AwayFromZero));
+            double lookupStart = x == 0
+                ? 0.0
+                : Math.Min(roundedCdf, Math.Round(prevRoundedCdf + 0.0001, 4, MidpointRounding.AwayFromZero));
+
+            rows.Add(new PoissonLookupRow(
+                Value: x,
+                Pmf: pmf,
+                CumulativeProb: roundedCdf,
+                CumProbLookup: lookupStart));
+
+            if (roundedCdf >= 1.0)
+                break;
+
+            prevRoundedCdf = roundedCdf;
+            pmf *= lambda / (x + 1);
+            cdf += pmf;
         }
-        rows.Add((k, p, Math.Min(1.0, cdf)));
+
         return rows;
     }
 
-    private double NextUniform(double mean, double variance)
+    // Standard Exponential Formula: X = -ln(R) / rate = -mean * ln(R), with R in (0, 1].
+    private VariateTrace NextExponentialWithTrace(double mean)
     {
-        double a, b;
-        if (_uniformMin.HasValue && _uniformMax.HasValue)
-        {
-            a = _uniformMin.Value;
-            b = _uniformMax.Value;
-        }
-        else
-        {
-            // Var(Uniform(a,b)) = (b-a)^2 / 12  =>  half-width = sqrt(3 * variance)
-            double halfWidth = Math.Sqrt(3.0 * variance);
-            a = Math.Max(0.0, mean - halfWidth);
-            b = mean + halfWidth;
-        }
-        return a + _random.NextDouble() * (b - a);
+        double r = 1.0 - _random.NextDouble();
+        double rate = 1.0 / mean;
+        double x = -Math.Log(r) / rate;
+        string formula = $"-ln({r:F4}) / {rate:F4} = {x:F3}";
+        return new VariateTrace(x, r, formula);
     }
 
-    private double NextNormal(double mean, double variance)
+    // Poisson CDF Table Lookup: round R to 4 decimals and match [CumProbLookup, CumulativeProb].
+    private VariateTrace NextPoissonFromLookupWithTrace(IReadOnlyList<PoissonLookupRow> table)
+    {
+        double r = Math.Round(_random.NextDouble(), 4, MidpointRounding.AwayFromZero);
+        PoissonLookupRow matched = table[^1];
+
+        for (int i = 0; i < table.Count; i++)
+        {
+            if (r <= table[i].CumulativeProb)
+            {
+                matched = table[i];
+                break;
+            }
+        }
+
+        string formula = $"Lookup(R={r:F4} in [{matched.CumProbLookup:F4}, {matched.CumulativeProb:F4}]) -> x = {matched.Value}";
+        return new VariateTrace(matched.Value, r, formula);
+    }
+
+    // Standard Uniform Formula: X = a + (b - a) * R, with R in [0, 1).
+    private VariateTrace NextUniformWithTrace(double mean, double variance)
+    {
+        var (a, b) = ResolveUniformBounds(mean, variance);
+        double r = _random.NextDouble();
+        double x = a + (b - a) * r;
+        string formula = $"{a:F2} + ({b:F2} - {a:F2}) × {r:F4} = {x:F3}";
+        return new VariateTrace(x, r, formula);
+    }
+
+    private (double Min, double Max) ResolveUniformBounds(double mean, double variance)
+    {
+        if (_uniformMin.HasValue && _uniformMax.HasValue)
+            return (_uniformMin.Value, _uniformMax.Value);
+
+        double halfWidth = Math.Sqrt(3.0 * variance);
+        return (Math.Max(0.0, mean - halfWidth), mean + halfWidth);
+    }
+
+    // Box-Muller Normal Formula: Z = sqrt(-2*ln(u1))*cos(2*pi*u2), X = mean + Z * sigma.
+    private VariateTrace NextNormalWithTrace(double mean, double variance)
     {
         double u1 = 1.0 - _random.NextDouble();
         double u2 = _random.NextDouble();
         double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
-        return mean + z * Math.Sqrt(variance);
+        double sigma = Math.Sqrt(variance);
+        double x = mean + z * sigma;
+        string formula = $"{mean:F2} + ({z:F3}) × {sigma:F2} = {x:F3}";
+        return new VariateTrace(x, u1, formula);
     }
 
-    private double NextGamma(double mean, double variance)
+    // Marsaglia-Tsang Gamma Formula: X = scale * Gamma(shape).
+    private VariateTrace NextGammaWithTrace(double mean, double variance)
     {
-        if (variance <= 0) return mean;
+        if (variance <= 0)
+            return new VariateTrace(mean, null, $"Constant = {mean:F3}");
 
-        double shape = (mean * mean) / variance; // k
-        double scale = variance / mean;           // theta
+        double shape = (mean * mean) / variance;
+        double scale = variance / mean;
 
         double sample = shape >= 1.0
             ? MarsagliaTsangGamma(shape)
             : MarsagliaTsangGamma(shape + 1.0) * Math.Pow(1.0 - _random.NextDouble(), 1.0 / shape);
 
-        return sample * scale;
+        double x = sample * scale;
+        string formula = $"Gamma(k={shape:F2}, θ={scale:F2}) = {x:F3}";
+        return new VariateTrace(x, null, formula);
     }
 
     private double MarsagliaTsangGamma(double shape)

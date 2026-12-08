@@ -18,8 +18,8 @@ public class ReportViewModel : ViewModelBase
     public PlotModel ComparisonPlot { get; } = new();
     public bool HasSimulationResult => _simulation.HasResult;
     public bool HasNoSimulationResult => !HasSimulationResult;
-    public int CustomersSimulated => _simulation.CustomerCount;
-    public int WarmUpCustomersDiscarded => _simulation.WarmUpCount;
+    public int CustomersSimulated => _simulation.Snapshot?.TotalServed ?? _simulation.Snapshot?.TotalGenerated ?? 0;
+    public int WarmUpCustomersDiscarded => 0;
     public string AnalyticalModelLabel => string.IsNullOrWhiteSpace(_simulation.AnalyticalReference.ModelName)
         ? "Analytical"
         : _simulation.AnalyticalReference.ModelName;
@@ -35,10 +35,9 @@ public class ReportViewModel : ViewModelBase
     private void SimulationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(SimulationViewModel.HasResult) or
+            nameof(SimulationViewModel.Snapshot) or
             nameof(SimulationViewModel.SimulatedMetrics) or
-            nameof(SimulationViewModel.AnalyticalReference) or
-            nameof(SimulationViewModel.CustomerCount) or
-            nameof(SimulationViewModel.WarmUpCount))
+            nameof(SimulationViewModel.AnalyticalReference))
         {
             RefreshReport();
         }

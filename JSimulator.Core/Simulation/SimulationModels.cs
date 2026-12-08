@@ -21,10 +21,24 @@ public enum CustomerStatus
 
 public sealed record ScriptedCustomerInput(double InterarrivalTime, double ServiceTime, int Priority = 1);
 
+/// <summary>
+/// One row of the discrete Poisson CDF lookup table:
+/// P(X = x) = e^(-λ)·λ^x / x!, CDF(x) = Σ P(i), CumProbLookup = prev CDF + 0.0001.
+/// </summary>
+public sealed record PoissonLookupRow(
+    int Value,
+    double Pmf,
+    double CumulativeProb,
+    double CumProbLookup);
+
 public class SimulationConfig
 {
     public QueueInput Input { get; set; } = new();
     public int CustomerCount { get; set; } = 30;
+    /// <summary>When set for non-Poisson arrivals, arrivals stop once clock exceeds StopTime.</summary>
+    public double? StopTime { get; set; }
+    /// <summary>When true for Poisson arrivals, simulation size follows the CDF=1.0000 lookup table.</summary>
+    public bool UsePoissonCdfStop { get; set; } = true;
     public int WarmUpCount { get; set; } = 0;
     public QueueDiscipline Discipline { get; set; } = QueueDiscipline.Fifo;
     public int PriorityClassCount { get; set; } = 3;
@@ -55,6 +69,10 @@ public class SimCustomerRecord
     public CustomerStatus Status { get; set; } = CustomerStatus.Generated;
     public int PreemptionCount { get; set; }
     public bool IsManual { get; init; }
+    public double? ArrivalRandom { get; init; }
+    public string ArrivalFormula { get; init; } = string.Empty;
+    public double? ServiceRandom { get; init; }
+    public string ServiceFormula { get; init; } = string.Empty;
 
     /// <summary>Response time = First Service Start Time - Arrival Time.</summary>
     public double ResponseTime => ServiceStartTime.HasValue
@@ -84,7 +102,11 @@ public class SimCustomerRecord
         DepartureTime = DepartureTime,
         Status = Status,
         PreemptionCount = PreemptionCount,
-        IsManual = IsManual
+        IsManual = IsManual,
+        ArrivalRandom = ArrivalRandom,
+        ArrivalFormula = ArrivalFormula,
+        ServiceRandom = ServiceRandom,
+        ServiceFormula = ServiceFormula
     };
 }
 
@@ -150,4 +172,8 @@ public class DiscreteSimulationSnapshot
     public IReadOnlyList<GanttSegment> GanttSegments { get; init; } = [];
     public IReadOnlyList<QueueHistoryPoint> QueueHistory { get; init; } = [];
     public IReadOnlyList<string> EventLog { get; init; } = [];
+    public IReadOnlyList<PoissonLookupRow> PoissonLookupTable { get; init; } = [];
+    public bool HasPoissonLookupTable => PoissonLookupTable.Count > 0;
+    public string ArrivalFormulaSummary { get; init; } = string.Empty;
+    public string ServiceFormulaSummary { get; init; } = string.Empty;
 }

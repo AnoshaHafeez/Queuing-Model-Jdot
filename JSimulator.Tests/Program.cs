@@ -21,6 +21,8 @@ internal static class Program
         Run("DES M/M/2 Preemptive Priority + Gantt (Notes PDF p.2-3)", TestDesMm2Priority);
         Run("DES Step Mode + Manual Add/Remove Queue", TestStepModeAndManualQueue);
         Run("RandomVariateGenerator Poisson & Uniform [a,b]", TestDistributions);
+        Run("Poisson CDF=1 Lookup Table & Trace Formulas", TestPoissonCdfStopAndFormulas);
+        Run("Clock-Based StopTime for General Arrivals", TestClockStopTime);
         Run("Monte Carlo M/M/2 & M/G/2 Convergence", TestMonteCarloConvergence);
 
         Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -264,6 +266,68 @@ internal static class Program
         var pSamples = Enumerable.Range(0, 10000).Select(_ => pois.Next(allowZero: true)).ToList();
         AssertTrue(pSamples.All(x => Math.Abs(x - Math.Round(x)) < 1e-9), "Poisson samples must be integers");
         AssertClose(pSamples.Average(), 2.65, 0.08, "Poisson(2.65) mean");
+    }
+
+    private static void TestPoissonCdfStopAndFormulas()
+    {
+        var table = RandomVariateGenerator.BuildPoissonCdfLookupTable(2.65);
+        AssertClose(table[0].CumulativeProb, 0.0707, 1e-4, "Poisson(2.65) x=0 CDF");
+        AssertClose(table[1].CumulativeProb, 0.2579, 1e-4, "Poisson(2.65) x=1 CDF");
+        AssertClose(table[7].CumulativeProb, 0.9941, 1e-4, "Poisson(2.65) x=7 CDF");
+        AssertClose(table[^1].CumulativeProb, 1.0000, 1e-6, "Poisson(2.65) final row stops at CDF=1");
+        AssertTrue(table.Count == 12, $"Expected 12 rows (x=0..11) for lambda=2.65, got {table.Count}");
+
+        var config = new SimulationConfig
+        {
+            Input = new QueueInput
+            {
+                ArrivalRate = 1.0 / 2.65,
+                ServiceRate = 1.0 / 7.45,
+                ServerCount = 1,
+                ArrivalDistribution = DistributionType.Poisson,
+                ServiceDistribution = DistributionType.Exponential
+            },
+            UsePoissonCdfStop = true,
+            StopTime = null,
+            FirstArrivalAtZero = true,
+            Seed = 99
+        };
+        var snap = new DiscreteEventSimulator().RunToCompletion(config);
+        AssertTrue(snap.TotalGenerated == table.Count, $"Expected {table.Count} customers when CDF=1, got {snap.TotalGenerated}");
+        AssertTrue(snap.TotalServed == table.Count, "All Poisson customers should be served");
+        AssertTrue(snap.PoissonLookupTable.Count == table.Count, "Snapshot should carry Poisson lookup table");
+        AssertTrue(snap.Customers[0].ServiceFormula.Contains("-ln("), "Exponential service trace should record -ln(R) formula");
+    }
+
+    private static void TestClockStopTime()
+    {
+        var config = new SimulationConfig
+        {
+            Input = new QueueInput
+            {
+                ArrivalRate = 1.0 / 4.0,
+                ServiceRate = 1.0 / 3.0,
+                ServerCount = 2,
+                ArrivalTimeVariance = Math.Pow(6.0 - 2.0, 2) / 12.0,
+                ServiceTimeVariance = Math.Pow(5.0 - 1.0, 2) / 12.0,
+                ArrivalDistribution = DistributionType.Uniform,
+                ServiceDistribution = DistributionType.Uniform
+            },
+            ArrivalMin = 2.0,
+            ArrivalMax = 6.0,
+            ServiceMin = 1.0,
+            ServiceMax = 5.0,
+            StopTime = 40.0,
+            UsePoissonCdfStop = false,
+            FirstArrivalAtZero = true,
+            Seed = 77
+        };
+
+        var snap = new DiscreteEventSimulator().RunToCompletion(config);
+        AssertTrue(snap.Customers.Count >= 5, "Clock StopTime=40 should generate multiple customers");
+        AssertTrue(snap.Customers.All(c => c.ArrivalTime <= 40.0 + 1e-9), "No arrival may exceed StopTime");
+        AssertTrue(snap.TotalServed == snap.Customers.Count, "All arrived customers should finish service");
+        AssertTrue(snap.Customers[1].ArrivalFormula.Contains('+'), "Uniform arrival trace should record a + (b - a)*R formula");
     }
 
     private static void TestMonteCarloConvergence()

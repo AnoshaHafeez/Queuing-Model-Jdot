@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Microsoft.Win32;
 using JSimulator.App.ViewModels;
 
@@ -10,6 +11,12 @@ public partial class SimulationView : UserControl
     public SimulationView()
     {
         InitializeComponent();
+    }
+
+    private void CalculationsBackdrop_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is SimulationViewModel vm)
+            vm.IsCalculationsModalOpen = false;
     }
 
     private void SaveGanttPng_Click(object sender, RoutedEventArgs e)
@@ -45,6 +52,12 @@ public partial class SimulationView : UserControl
     {
         if (DataContext is SimulationViewModel vm)
             SimulationViewModel.SavePlotPng(vm.ArrivalServicePlot, "ArrivalServiceTime");
+    }
+
+    private void SaveComparisonPlot_Click(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is SimulationViewModel vm)
+            SimulationViewModel.SavePlotPng(vm.TabulatedComparisonPlot, "SimulatedVsTabulated");
     }
 
 }

@@ -22,10 +22,7 @@
                     <Border Width="32" Height="32" CornerRadius="9" Background="{StaticResource AccentBrush}" Margin="0,0,10,0">
                         <TextBlock Text="J." Foreground="White" FontFamily="Segoe UI Semibold" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="J. Simulator" Foreground="{StaticResource TextPrimaryBrush}" FontFamily="Segoe UI Semibold" FontSize="18" />
-                        <TextBlock Text="QUEUEING LAB" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9" FontWeight="SemiBold" />
-                    </StackPanel>
+                    <TextBlock Text="J. Simulator" Foreground="{StaticResource TextPrimaryBrush}" FontFamily="Segoe UI Semibold" FontSize="18" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <RadioButton Content="Calculation" GroupName="MainNav" Style="{StaticResource NavButton}" IsChecked="{Binding CurrentTab, Converter={StaticResource StringEquals}, ConverterParameter=Calculator}" />

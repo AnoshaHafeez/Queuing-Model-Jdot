@@ -46,8 +46,8 @@ public class SimulationViewModel : ViewModelBase
     private readonly DiscreteEventSimulator _simulator = new();
     private readonly DispatcherTimer _autoPlayTimer;
 
-    // --- Left Sidebar Parameters ---
-    private int _serverCount = 2;
+    // --- Left Sidebar Parameters (Defaulted to J. Data.pdf M/M/1) ---
+    private int _serverCount = 1;
     public int ServerCount
     {
         get => _serverCount;
@@ -55,11 +55,14 @@ public class SimulationViewModel : ViewModelBase
         {
             int sanitized = Math.Max(1, value);
             if (SetProperty(ref _serverCount, sanitized))
+            {
                 OnPropertyChanged(nameof(GanttServerCount));
+                OnPropertyChanged(nameof(ShowServerColumn));
+            }
         }
     }
 
-    private string _selectedDiscipline = "Priority (Preemptive)";
+    private string _selectedDiscipline = "FIFO (No Priority)";
     public string SelectedDiscipline
     {
         get => _selectedDiscipline;
@@ -68,12 +71,15 @@ public class SimulationViewModel : ViewModelBase
             if (SetProperty(ref _selectedDiscipline, value))
             {
                 OnPropertyChanged(nameof(HasPriority));
+                OnPropertyChanged(nameof(ShowPriorityColumn));
                 OnPropertyChanged(nameof(DisciplineEnum));
             }
         }
     }
 
     public bool HasPriority => SelectedDiscipline != "FIFO (No Priority)";
+    public bool ShowPriorityColumn => Snapshot?.HasPriority ?? HasPriority;
+    public bool ShowServerColumn => (Snapshot?.Metrics.ServerCount ?? ServerCount) > 1;
 
     public QueueDiscipline DisciplineEnum => SelectedDiscipline switch
     {
@@ -106,14 +112,17 @@ public class SimulationViewModel : ViewModelBase
             if (SetProperty(ref _useMeanTimes, value))
             {
                 OnPropertyChanged(nameof(UseRates));
-                OnPropertyChanged(nameof(ShowArrivalRateOrMean));
+                OnPropertyChanged(nameof(ShowArrivalRateBox));
+                OnPropertyChanged(nameof(ShowArrivalMeanBox));
                 OnPropertyChanged(nameof(ShowServiceRateOrMean));
+                OnPropertyChanged(nameof(ShowServiceRateBox));
+                OnPropertyChanged(nameof(ShowServiceMeanBox));
             }
         }
     }
     public bool UseRates => !UseMeanTimes;
 
-    private DistributionType _arrivalDistribution = DistributionType.Exponential;
+    private DistributionType _arrivalDistribution = DistributionType.Poisson;
     public DistributionType ArrivalDistribution
     {
         get => _arrivalDistribution;
@@ -121,15 +130,19 @@ public class SimulationViewModel : ViewModelBase
         {
             if (SetProperty(ref _arrivalDistribution, value))
             {
+                OnPropertyChanged(nameof(IsArrivalPoisson));
                 OnPropertyChanged(nameof(IsArrivalUniform));
+                OnPropertyChanged(nameof(UsesClockStopTime));
                 OnPropertyChanged(nameof(NeedsArrivalVariance));
-                OnPropertyChanged(nameof(ShowArrivalRateOrMean));
+                OnPropertyChanged(nameof(ShowArrivalRateBox));
+                OnPropertyChanged(nameof(ShowArrivalMeanBox));
+                OnPropertyChanged(nameof(ShowRateMeanToggle));
                 OnPropertyChanged(nameof(ArrivalHelperText));
             }
         }
     }
 
-    private DistributionType _serviceDistribution = DistributionType.Uniform;
+    private DistributionType _serviceDistribution = DistributionType.Exponential;
     public DistributionType ServiceDistribution
     {
         get => _serviceDistribution;
@@ -140,19 +153,28 @@ public class SimulationViewModel : ViewModelBase
                 OnPropertyChanged(nameof(IsServiceUniform));
                 OnPropertyChanged(nameof(NeedsServiceVariance));
                 OnPropertyChanged(nameof(ShowServiceRateOrMean));
+                OnPropertyChanged(nameof(ShowServiceRateBox));
+                OnPropertyChanged(nameof(ShowServiceMeanBox));
+                OnPropertyChanged(nameof(ShowRateMeanToggle));
                 OnPropertyChanged(nameof(ServiceHelperText));
             }
         }
     }
 
+    public bool IsArrivalPoisson => ArrivalDistribution == DistributionType.Poisson;
     public bool IsArrivalUniform => ArrivalDistribution == DistributionType.Uniform;
+    public bool UsesClockStopTime => !IsArrivalPoisson;
     public bool IsServiceUniform => ServiceDistribution == DistributionType.Uniform;
     public bool NeedsArrivalVariance => ArrivalDistribution is DistributionType.Normal or DistributionType.Gamma;
     public bool NeedsServiceVariance => ServiceDistribution is DistributionType.Normal or DistributionType.Gamma;
-    public bool ShowArrivalRateOrMean => !IsArrivalUniform;
+    public bool ShowArrivalRateBox => !IsArrivalUniform && !IsArrivalPoisson && UseRates;
+    public bool ShowArrivalMeanBox => !IsArrivalUniform && !IsArrivalPoisson && UseMeanTimes;
     public bool ShowServiceRateOrMean => !IsServiceUniform;
+    public bool ShowServiceRateBox => !IsServiceUniform && UseRates;
+    public bool ShowServiceMeanBox => !IsServiceUniform && UseMeanTimes;
+    public bool ShowRateMeanToggle => (!IsArrivalUniform && !IsArrivalPoisson) || !IsServiceUniform;
 
-    private double _arrivalRate = 0.28;
+    private double _arrivalRate = 1.0 / 15.9563;
     public double ArrivalRate
     {
         get => _arrivalRate;
@@ -170,7 +192,7 @@ public class SimulationViewModel : ViewModelBase
         }
     }
 
-    private double _meanInterarrivalTime = 3.5714;
+    private double _meanInterarrivalTime = 15.9563;
     public double MeanInterarrivalTime
     {
         get => _meanInterarrivalTime;
@@ -210,10 +232,18 @@ public class SimulationViewModel : ViewModelBase
         }
     }
 
-    private double _arrivalTimeVariance = 4.0;
-    public double ArrivalTimeVariance { get => _arrivalTimeVariance; set => SetProperty(ref _arrivalTimeVariance, value); }
+    private double _arrivalTimeVariance = 255.9709;
+    public double ArrivalTimeVariance
+    {
+        get => _arrivalTimeVariance;
+        set
+        {
+            if (SetProperty(ref _arrivalTimeVariance, value))
+                OnPropertyChanged(nameof(ArrivalHelperText));
+        }
+    }
 
-    private double _serviceRate = 0.20;
+    private double _serviceRate = 1.0 / 11.9140;
     public double ServiceRate
     {
         get => _serviceRate;
@@ -231,7 +261,7 @@ public class SimulationViewModel : ViewModelBase
         }
     }
 
-    private double _meanServiceTime = 5.0;
+    private double _meanServiceTime = 11.9140;
     public double MeanServiceTime
     {
         get => _meanServiceTime;
@@ -271,27 +301,55 @@ public class SimulationViewModel : ViewModelBase
         }
     }
 
-    private double _serviceTimeVariance = 1.3333;
-    public double ServiceTimeVariance { get => _serviceTimeVariance; set => SetProperty(ref _serviceTimeVariance, value); }
+    private double _serviceTimeVariance = 143.5978;
+    public double ServiceTimeVariance
+    {
+        get => _serviceTimeVariance;
+        set
+        {
+            if (SetProperty(ref _serviceTimeVariance, value))
+                OnPropertyChanged(nameof(ServiceHelperText));
+        }
+    }
 
-    public string ArrivalHelperText => IsArrivalUniform
-        ? $"Mean = {(ArrivalMin + ArrivalMax) / 2.0:F2} min  |  σa² = {Math.Pow(ArrivalMax - ArrivalMin, 2) / 12.0:F3}"
-        : ArrivalDistribution == DistributionType.Poisson
-            ? $"Poisson CDF lookup with mean λ = {MeanInterarrivalTime:F2} min"
-            : $"λ = {ArrivalRate:F4}/min  |  Mean = {MeanInterarrivalTime:F2} min";
+    public string ArrivalHelperText => FormatDistributionFormulaText(
+        ArrivalDistribution, "λ", ArrivalRate, MeanInterarrivalTime, ArrivalMin, ArrivalMax, ArrivalTimeVariance);
 
-    public string ServiceHelperText => IsServiceUniform
-        ? $"Mean = {(ServiceMin + ServiceMax) / 2.0:F2} min  |  σs² = {Math.Pow(ServiceMax - ServiceMin, 2) / 12.0:F3}"
-        : $"μ = {ServiceRate:F4}/min  |  Mean = {MeanServiceTime:F2} min";
+    public string ServiceHelperText => FormatDistributionFormulaText(
+        ServiceDistribution, "μ", ServiceRate, MeanServiceTime, ServiceMin, ServiceMax, ServiceTimeVariance);
 
-    private int _customerCount = 30;
-    public int CustomerCount { get => _customerCount; set => SetProperty(ref _customerCount, Math.Max(1, value)); }
+    private static string FormatDistributionFormulaText(
+        DistributionType dist,
+        string rateSymbol,
+        double rate,
+        double mean,
+        double min,
+        double max,
+        double variance) => dist switch
+    {
+        DistributionType.Poisson =>
+            $"P(x) = e^(-{mean:F2})·{mean:F2}^x / x!  |  CDF lookup stops at 1.0000",
+        DistributionType.Exponential =>
+            $"X = -ln(R) / {rateSymbol} = -{mean:F2}·ln(R)  ({rateSymbol} = {rate:F4}/min)",
+        DistributionType.Uniform =>
+            $"X = a + (b - a)·R  |  Mean = {(min + max) / 2.0:F2}, σ² = {Math.Pow(Math.Max(0, max - min), 2) / 12.0:F3}",
+        DistributionType.Normal =>
+            $"X = mean + Z·σ, Z = √(-2ln R₁)·cos(2πR₂)  (mean = {mean:F2}, σ = {Math.Sqrt(Math.Max(0, variance)):F2})",
+        DistributionType.Gamma when variance > 0 =>
+            $"X = θ·Gamma(k)  (k = mean²/σ² = {mean * mean / variance:F2}, θ = σ²/mean = {variance / Math.Max(1e-9, mean):F2})",
+        DistributionType.Gamma =>
+            $"X = θ·Gamma(k)  (enter σ² > 0; mean = {mean:F2})",
+        DistributionType.Deterministic =>
+            $"X = constant = {mean:F2}  (σ² = 0, {rateSymbol} = {rate:F4}/min)",
+        _ => $"{rateSymbol} = {rate:F4}/min  |  Mean = {mean:F2} min"
+    };
 
-    private int _warmUpCount = 0;
-    public int WarmUpCount { get => _warmUpCount; set => SetProperty(ref _warmUpCount, Math.Max(0, value)); }
-
-    private string _seedText = "";
-    public string SeedText { get => _seedText; set => SetProperty(ref _seedText, value); }
+    private double _stopTime = 420.0;
+    public double StopTime
+    {
+        get => _stopTime;
+        set => SetProperty(ref _stopTime, Math.Max(0.1, value));
+    }
 
     private bool _firstArrivalAtZero = true;
     public bool FirstArrivalAtZero { get => _firstArrivalAtZero; set => SetProperty(ref _firstArrivalAtZero, value); }
@@ -308,17 +366,6 @@ public class SimulationViewModel : ViewModelBase
         }
     }
 
-    private bool _isStepMode;
-    public bool IsStepMode
-    {
-        get => _isStepMode;
-        private set
-        {
-            if (SetProperty(ref _isStepMode, value))
-                RefreshCommandStates();
-        }
-    }
-
     private bool _isAutoPlaying;
     public bool IsAutoPlaying
     {
@@ -328,11 +375,20 @@ public class SimulationViewModel : ViewModelBase
             if (SetProperty(ref _isAutoPlaying, value))
             {
                 OnPropertyChanged(nameof(AutoPlayButtonText));
+                OnPropertyChanged(nameof(CanPauseOrResume));
                 RefreshCommandStates();
             }
         }
     }
-    public string AutoPlayButtonText => IsAutoPlaying ? "Pause" : "Auto Play";
+    public string AutoPlayButtonText => IsAutoPlaying ? "Pause" : "Resume";
+    public bool CanPauseOrResume => _simulator.IsInitialized && !_simulator.IsCompleted;
+
+    private bool _isCalculationsModalOpen;
+    public bool IsCalculationsModalOpen
+    {
+        get => _isCalculationsModalOpen;
+        set => SetProperty(ref _isCalculationsModalOpen, value);
+    }
 
     private bool _hasResult;
     public bool HasResult
@@ -343,6 +399,7 @@ public class SimulationViewModel : ViewModelBase
             if (SetProperty(ref _hasResult, value))
             {
                 OnPropertyChanged(nameof(ShowWelcomeCard));
+                OnPropertyChanged(nameof(CanPauseOrResume));
                 RefreshCommandStates();
             }
         }
@@ -403,7 +460,7 @@ public class SimulationViewModel : ViewModelBase
     private string _headerTitle = "J. Clothing Checkout Simulator";
     public string HeaderTitle { get => _headerTitle; private set => SetProperty(ref _headerTitle, value); }
 
-    private string _headerSubtitle = "Configure parameters on the left and click Run Simulation or Start Step Mode.";
+    private string _headerSubtitle = "Configure parameters on the left and click Run Simulation to animate step by step.";
     public string HeaderSubtitle { get => _headerSubtitle; private set => SetProperty(ref _headerSubtitle, value); }
 
     public string TimeUnitLabel => SettingsService.Instance.TimeUnitLabel;
@@ -440,7 +497,7 @@ public class SimulationViewModel : ViewModelBase
     private IReadOnlyList<GanttSegment> _ganttSegments = Array.Empty<GanttSegment>();
     public IReadOnlyList<GanttSegment> GanttSegments { get => _ganttSegments; private set => SetProperty(ref _ganttSegments, value); }
 
-    private int _ganttServerCount = 2;
+    private int _ganttServerCount = 1;
     public int GanttServerCount { get => _ganttServerCount; private set => SetProperty(ref _ganttServerCount, value); }
 
     private double _ganttTotalTime = 10.0;
@@ -479,12 +536,11 @@ public class SimulationViewModel : ViewModelBase
     public PlotModel TabulatedComparisonPlot { get; } = new();
 
     // --- Commands ---
-    public NotifyingRelayCommand RunCommand { get; }
-    public RelayCommand StartStepModeCommand { get; }
-    public RelayCommand StepNextCommand { get; }
+    public RelayCommand RunCommand { get; }
     public RelayCommand ToggleAutoPlayCommand { get; }
-    public RelayCommand RunToEndCommand { get; }
     public RelayCommand ResetCommand { get; }
+    public RelayCommand OpenCalculationsModalCommand { get; }
+    public RelayCommand CloseCalculationsModalCommand { get; }
     public RelayCommand LoadJClothingPresetCommand { get; }
     public RelayCommand ExportCsvCommand { get; }
     public RelayCommand DownloadPdfReportCommand { get; }
@@ -496,21 +552,20 @@ public class SimulationViewModel : ViewModelBase
 
     public SimulationViewModel()
     {
-        _autoPlayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+        _autoPlayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(360) };
         _autoPlayTimer.Tick += (_, _) => OnAutoPlayTick();
 
-        RunCommand = new NotifyingRelayCommand(async () => await RunAllAsync(), () => !IsRunning);
-        StartStepModeCommand = new RelayCommand(StartStepMode, () => !IsRunning);
-        StepNextCommand = new RelayCommand(StepOnce, () => _simulator.IsInitialized && !_simulator.IsCompleted && !IsRunning);
-        ToggleAutoPlayCommand = new RelayCommand(ToggleAutoPlay, () => _simulator.IsInitialized && !_simulator.IsCompleted && !IsRunning);
-        RunToEndCommand = new RelayCommand(RunRemainingSteps, () => _simulator.IsInitialized && !_simulator.IsCompleted && !IsRunning);
+        RunCommand = new RelayCommand(StartAutoPlaySimulation, () => !IsRunning);
+        ToggleAutoPlayCommand = new RelayCommand(ToggleAutoPlay, () => _simulator.IsInitialized && !_simulator.IsCompleted);
         ResetCommand = new RelayCommand(ResetSimulation, () => HasResult || _simulator.IsInitialized);
+        OpenCalculationsModalCommand = new RelayCommand(() => IsCalculationsModalOpen = true, () => HasResult && Snapshot != null);
+        CloseCalculationsModalCommand = new RelayCommand(() => IsCalculationsModalOpen = false);
 
         LoadJClothingPresetCommand = new RelayCommand(LoadJClothingPreset);
         ExportCsvCommand = new RelayCommand(ExportCsv, () => Snapshot?.Customers.Count > 0);
         DownloadPdfReportCommand = new RelayCommand(DownloadPdfReport, () => HasResult && Snapshot != null);
-        AddManualCustomerCommand = new RelayCommand(AddManualCustomer, () => _simulator.IsInitialized);
-        RemoveManualCustomerCommand = new RelayCommand(RemoveManualCustomer, () => _simulator.IsInitialized && WaitingQueueItems.Count > 0);
+        AddManualCustomerCommand = new RelayCommand(AddManualCustomer, () => _simulator.IsInitialized && !_simulator.IsCompleted);
+        RemoveManualCustomerCommand = new RelayCommand(RemoveManualCustomer, () => _simulator.IsInitialized && !_simulator.IsCompleted && WaitingQueueItems.Count > 0);
 
         ZoomInGanttCommand = new RelayCommand(() => GanttZoomFactor += 0.25);
         ZoomOutGanttCommand = new RelayCommand(() => GanttZoomFactor -= 0.25);
@@ -535,29 +590,27 @@ public class SimulationViewModel : ViewModelBase
 
     private void RefreshCommandStates()
     {
-        RunCommand.NotifyCanExecuteChanged();
         RelayCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(CanPauseOrResume));
     }
 
     public void LoadJClothingPreset()
     {
         StopAutoPlay();
-        ServerCount = 2;
-        SelectedDiscipline = "Priority (Preemptive)";
-        PriorityClassCount = 3;
-        ArrivalDistribution = DistributionType.Exponential;
+        ServerCount = 1;
+        SelectedDiscipline = "FIFO (No Priority)";
+        ArrivalDistribution = DistributionType.Poisson;
+        ServiceDistribution = DistributionType.Exponential;
         UseMeanTimes = true;
-        MeanInterarrivalTime = 3.5;
-        ServiceDistribution = DistributionType.Uniform;
-        ServiceMin = 3.0;
-        ServiceMax = 7.0;
-        CustomerCount = 30;
-        WarmUpCount = 0;
+        MeanInterarrivalTime = 15.9563;
+        MeanServiceTime = 11.9140;
+        ArrivalTimeVariance = 255.9709;
+        ServiceTimeVariance = 143.5978;
+        StopTime = 420.0;
         FirstArrivalAtZero = true;
-        SeedText = "42";
-        DataImportSummary = "Loaded J. Clothing Brand Checkout Preset (2 counters, M/G/2 Preemptive Priority, Service Uniform [3, 7] min).";
+        DataImportSummary = "Loaded J. LuckyOne M/M/1 Preset (c=1 FIFO, Poisson CDF lookup λ=15.96 min, Exp service 1/μ=11.91 min).";
         OnPropertyChanged(nameof(HasDataImportSummary));
-        _ = RunAllAsync();
+        StartAutoPlaySimulation();
     }
 
     private SimulationConfig? BuildValidatedConfig()
@@ -619,24 +672,11 @@ public class SimulationViewModel : ViewModelBase
             return null;
         }
 
-        if (CustomerCount < 1)
+        if (!IsArrivalPoisson && StopTime <= 0)
         {
-            ErrorMessage = "Customer count must be at least 1.";
+            ErrorMessage = "Simulation Stop Time (Clock) must be greater than 0.";
             OnPropertyChanged(nameof(HasError));
             return null;
-        }
-
-        int? seed = null;
-        if (!string.IsNullOrWhiteSpace(SeedText))
-        {
-            if (int.TryParse(SeedText.Trim(), out int parsed))
-                seed = parsed;
-            else
-            {
-                ErrorMessage = "Random seed must be an integer (or leave blank).";
-                OnPropertyChanged(nameof(HasError));
-                return null;
-            }
         }
 
         ErrorMessage = null;
@@ -645,8 +685,9 @@ public class SimulationViewModel : ViewModelBase
         return new SimulationConfig
         {
             Input = input,
-            CustomerCount = CustomerCount,
-            WarmUpCount = WarmUpCount,
+            StopTime = IsArrivalPoisson ? null : StopTime,
+            UsePoissonCdfStop = IsArrivalPoisson,
+            WarmUpCount = 0,
             Discipline = DisciplineEnum,
             PriorityClassCount = PriorityClassCount,
             FirstArrivalAtZero = FirstArrivalAtZero,
@@ -654,35 +695,11 @@ public class SimulationViewModel : ViewModelBase
             ArrivalMax = IsArrivalUniform ? ArrivalMax : null,
             ServiceMin = IsServiceUniform ? ServiceMin : null,
             ServiceMax = IsServiceUniform ? ServiceMax : null,
-            Seed = seed
+            Seed = null
         };
     }
 
-    private async Task RunAllAsync()
-    {
-        StopAutoPlay();
-        var config = BuildValidatedConfig();
-        if (config == null) return;
-
-        IsRunning = true;
-        IsStepMode = false;
-        try
-        {
-            var snap = await Task.Run(() => _simulator.RunToCompletion(config));
-            ApplySnapshot(snap, config.Input);
-        }
-        catch (Exception ex)
-        {
-            ErrorMessage = $"Simulation failed: {ex.Message}";
-            OnPropertyChanged(nameof(HasError));
-        }
-        finally
-        {
-            IsRunning = false;
-        }
-    }
-
-    private void StartStepMode()
+    private void StartAutoPlaySimulation()
     {
         StopAutoPlay();
         var config = BuildValidatedConfig();
@@ -691,15 +708,20 @@ public class SimulationViewModel : ViewModelBase
         try
         {
             _simulator.Initialize(config);
-            IsStepMode = true;
-            // Process first arrival immediately if T=0 or show initial generated state
+            SelectedSubTab = "Simulator";
             _simulator.StepNextEvent();
-            var snap = _simulator.BuildSnapshot(isStepMode: true);
+            var snap = _simulator.BuildSnapshot(isStepMode: !_simulator.IsCompleted);
             ApplySnapshot(snap, config.Input);
+
+            if (!snap.IsCompleted)
+            {
+                IsAutoPlaying = true;
+                _autoPlayTimer.Start();
+            }
         }
         catch (Exception ex)
         {
-            ErrorMessage = $"Failed to initialize step mode: {ex.Message}";
+            ErrorMessage = $"Simulation failed: {ex.Message}";
             OnPropertyChanged(nameof(HasError));
         }
     }
@@ -714,7 +736,6 @@ public class SimulationViewModel : ViewModelBase
         if (snap.IsCompleted)
         {
             StopAutoPlay();
-            IsStepMode = false;
         }
     }
 
@@ -740,29 +761,19 @@ public class SimulationViewModel : ViewModelBase
         if (!_simulator.IsInitialized || _simulator.IsCompleted)
         {
             StopAutoPlay();
-            IsStepMode = false;
             return;
         }
         StepOnce();
     }
 
-    private void RunRemainingSteps()
-    {
-        StopAutoPlay();
-        if (!_simulator.IsInitialized) return;
-        while (_simulator.StepNextEvent()) { }
-        var config = BuildValidatedConfig();
-        var snap = _simulator.BuildSnapshot(isStepMode: false);
-        IsStepMode = false;
-        ApplySnapshot(snap, config?.Input ?? new QueueInput());
-    }
-
     private void ResetSimulation()
     {
         StopAutoPlay();
-        IsStepMode = false;
+        IsCalculationsModalOpen = false;
         HasResult = false;
         Snapshot = null;
+        OnPropertyChanged(nameof(ShowPriorityColumn));
+        OnPropertyChanged(nameof(ShowServerColumn));
         FilteredCustomers.Clear();
         WaitingQueueItems.Clear();
         ServerSummaries.Clear();
@@ -773,7 +784,7 @@ public class SimulationViewModel : ViewModelBase
         GanttSegments = Array.Empty<GanttSegment>();
         SelectedGanttSegment = null;
         HeaderTitle = "J. Clothing Checkout Simulator";
-        HeaderSubtitle = "Configure parameters on the left and click Run Simulation or Start Step Mode.";
+        HeaderSubtitle = "Configure parameters on the left and click Run Simulation to animate step by step.";
         RefreshCommandStates();
     }
 
@@ -807,6 +818,8 @@ public class SimulationViewModel : ViewModelBase
     private void ApplySnapshot(DiscreteSimulationSnapshot snap, QueueInput input)
     {
         Snapshot = snap;
+        OnPropertyChanged(nameof(ShowPriorityColumn));
+        OnPropertyChanged(nameof(ShowServerColumn));
         SimulatedMetrics = snap.Metrics;
 
         // Compute Analytical reference (if ρ < 1)

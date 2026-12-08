@@ -10,13 +10,14 @@
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance vm:SimulationViewModel}">
     <UserControl.Resources>
+        <conv:BindingProxy x:Key="VmProxy" Data="{Binding}" />
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
         <conv:StringEqualsToVisibilityConverter x:Key="StringToVis" />
         <Style x:Key="SubTabButton" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
             <Setter Property="FontFamily" Value="Segoe UI Semibold" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="Padding" Value="14,8" />
             <Setter Property="Margin" Value="0,0,6,0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
@@ -65,618 +66,682 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="CompactHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#F4F7FC" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Padding" Value="6,6" />
+            <Setter Property="BorderBrush" Value="#E4E9F2" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
     </UserControl.Resources>
 
-    <Grid Margin="28,22,28,24">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="335" />
-            <ColumnDefinition Width="20" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <Grid>
+        <!-- LAYER 1: MAIN WORKSPACE (blurs cleanly when Calculation Modal is open while continuing live execution) -->
+        <Grid x:Name="MainWorkspaceGrid" Margin="20,16,20,18">
+            <Grid.Style>
+                <Style TargetType="Grid">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsCalculationsModalOpen}" Value="True">
+                            <Setter Property="Effect">
+                                <Setter.Value>
+                                    <BlurEffect Radius="7" />
+                                </Setter.Value>
+                            </Setter>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="305" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
 
-        <!-- LEFT SIDEBAR: EXPERIMENT SETUP -->
-        <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="18">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,6,0">
-                <StackPanel>
-                    <DockPanel Margin="0,0,0,10">
-                        <TextBlock Text="Experiment Setup" Style="{StaticResource CardTitleText}" Margin="0" />
-                    </DockPanel>
-
-                    <!-- Preset -->
-                    <Button Content="Load J. Clothing Preset" Style="{StaticResource SecondaryButton}" Command="{Binding LoadJClothingPresetCommand}" HorizontalAlignment="Stretch" Padding="10,7" FontSize="12" Margin="0,0,0,14" />
-
-                    <!-- Servers & Queue Discipline -->
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="95" />
-                            <ColumnDefinition Width="10" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Servers (c)" Style="{StaticResource FieldLabelText}" />
-                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServerCount, UpdateSourceTrigger=PropertyChanged}" Padding="9,7" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Queue Discipline" Style="{StaticResource FieldLabelText}" />
-                            <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableDisciplines}" SelectedItem="{Binding SelectedDiscipline}" Padding="9,7" FontSize="12.5" />
-                        </StackPanel>
-                    </Grid>
-
-                    <StackPanel Visibility="{Binding HasPriority, Converter={StaticResource BoolToVis}}" Margin="0,0,0,12">
-                        <TextBlock Text="Priority Classes (P1 = Highest)" Style="{StaticResource FieldLabelText}" />
-                        <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailablePriorityClasses}" SelectedItem="{Binding PriorityClassCount}" Padding="9,7" />
-                    </StackPanel>
-
-                    <CheckBox Content="Enter Mean Times (1/λ, 1/μ) instead of rates" IsChecked="{Binding UseMeanTimes}" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,2,0,12" />
-
-                    <!-- Arrival Process -->
-                    <Border Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="ARRIVAL PROCESS" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6" />
-                            <TextBlock Text="Arrival Distribution" Style="{StaticResource FieldLabelText}" />
-                            <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableArrivalDistributions}" SelectedItem="{Binding ArrivalDistribution}" Padding="9,6" FontSize="12.5" Margin="0,0,0,8" />
-
-                            <StackPanel Visibility="{Binding ShowArrivalRateOrMean, Converter={StaticResource BoolToVis}}">
-                                <StackPanel Visibility="{Binding UseRates, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Arrival Rate λ (cust / unit time)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="9,6" />
-                                </StackPanel>
-                                <StackPanel Visibility="{Binding UseMeanTimes, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Mean Inter-Arrival Time (1/λ)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanInterarrivalTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="9,6" />
-                                </StackPanel>
-                            </StackPanel>
-
-                            <Grid Visibility="{Binding IsArrivalUniform, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Min (a)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalMin, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Max (b)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalMax, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" />
-                                </StackPanel>
-                            </Grid>
-
-                            <StackPanel Visibility="{Binding NeedsArrivalVariance, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
-                                <TextBlock Text="Interarrival Variance Var(A)" Style="{StaticResource FieldLabelText}" />
-                                <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="9,6" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding ArrivalHelperText}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="2,6,0,0" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Service Process -->
-                    <Border Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="SERVICE PROCESS" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,6" />
-                            <TextBlock Text="Service Distribution" Style="{StaticResource FieldLabelText}" />
-                            <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableServiceDistributions}" SelectedItem="{Binding ServiceDistribution}" Padding="9,6" FontSize="12.5" Margin="0,0,0,8" />
-
-                            <StackPanel Visibility="{Binding ShowServiceRateOrMean, Converter={StaticResource BoolToVis}}">
-                                <StackPanel Visibility="{Binding UseRates, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Service Rate μ (per server)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="9,6" />
-                                </StackPanel>
-                                <StackPanel Visibility="{Binding UseMeanTimes, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Mean Service Time (1/μ)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanServiceTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="9,6" />
-                                </StackPanel>
-                            </StackPanel>
-
-                            <Grid Visibility="{Binding IsServiceUniform, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Min (a)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceMin, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="Max (b)" Style="{StaticResource FieldLabelText}" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceMax, UpdateSourceTrigger=PropertyChanged}" Padding="9,6" />
-                                </StackPanel>
-                            </Grid>
-
-                            <StackPanel Visibility="{Binding NeedsServiceVariance, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
-                                <TextBlock Text="Service Variance Var(S)" Style="{StaticResource FieldLabelText}" />
-                                <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="9,6" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding ServiceHelperText}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="2,6,0,0" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Simulation Horizon -->
-                    <Grid Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="8" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0">
-                            <TextBlock Text="Customers" Style="{StaticResource FieldLabelText}" />
-                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding CustomerCount, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="Warm-up" Style="{StaticResource FieldLabelText}" />
-                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding WarmUpCount, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="Seed" Style="{StaticResource FieldLabelText}" />
-                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding SeedText, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" ToolTip="Optional integer seed" />
-                        </StackPanel>
-                    </Grid>
-                    <CheckBox Content="First customer arrives at T = 0 (per notes)" IsChecked="{Binding FirstArrivalAtZero}" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,2,0,10" />
-
-                    <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" FontSize="11.5" Margin="2,0,0,8" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding DataImportSummary}" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" FontSize="11" Margin="2,0,0,8" Visibility="{Binding HasDataImportSummary, Converter={StaticResource BoolToVis}}" />
-
-                    <!-- Execution Buttons -->
-                    <Button Content="Run Simulation" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}" HorizontalAlignment="Stretch" Padding="14,10" Margin="0,4,0,8" />
-                    <Grid Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="Step Mode" Style="{StaticResource SecondaryButton}" Command="{Binding StartStepModeCommand}" Padding="8,7" FontSize="12" />
-                        <Button Grid.Column="2" Content="Next Step ▶" Style="{StaticResource SmallActionButton}" Command="{Binding StepNextCommand}" />
-                    </Grid>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="6" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Button Grid.Column="0" Content="{Binding AutoPlayButtonText}" Style="{StaticResource SmallActionButton}" Command="{Binding ToggleAutoPlayCommand}" />
-                        <Button Grid.Column="2" Content="Finish ⏭" Style="{StaticResource SmallActionButton}" Command="{Binding RunToEndCommand}" />
-                        <Button Grid.Column="4" Content="Reset" Style="{StaticResource SmallActionButton}" Command="{Binding ResetCommand}" />
-                    </Grid>
-                </StackPanel>
-            </ScrollViewer>
-        </Border>
-
-        <!-- RIGHT WORKSPACE -->
-        <Grid Grid.Column="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="14" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-
-            <!-- Top Status Banner -->
-            <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="20,14">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
-                        <Button Content="Next Step ▶" Style="{StaticResource SmallActionButton}" Command="{Binding StepNextCommand}" Margin="0,0,6,0" />
-                        <Button Content="{Binding AutoPlayButtonText}" Style="{StaticResource SmallActionButton}" Command="{Binding ToggleAutoPlayCommand}" Margin="0,0,6,0" />
-                        <Button Content="Finish ⏭" Style="{StaticResource SmallActionButton}" Command="{Binding RunToEndCommand}" Margin="0,0,6,0" />
-                        <Button Content="Export CSV" Style="{StaticResource SmallActionButton}" Command="{Binding ExportCsvCommand}" />
-                    </StackPanel>
+            <!-- LEFT SIDEBAR: EXPERIMENT SETUP -->
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="16">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
                     <StackPanel>
-                        <TextBlock Text="{Binding HeaderTitle}" FontFamily="Segoe UI Semibold" FontSize="20" Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBlock Text="{Binding HeaderSubtitle}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                        <TextBlock Text="Experiment Setup" Style="{StaticResource CardTitleText}" Margin="0,0,0,12" FontSize="15.5" />
+
+                        <!-- Servers & Queue Discipline -->
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="86" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Servers (c)" Style="{StaticResource FieldLabelText}" />
+                                <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServerCount, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="13" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Queue Discipline" Style="{StaticResource FieldLabelText}" />
+                                <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableDisciplines}" SelectedItem="{Binding SelectedDiscipline}" Padding="8,6" FontSize="12.5" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel Visibility="{Binding HasPriority, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
+                            <TextBlock Text="Priority Classes (P1 = Highest)" Style="{StaticResource FieldLabelText}" />
+                            <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailablePriorityClasses}" SelectedItem="{Binding PriorityClassCount}" Padding="8,6" FontSize="13" />
+                        </StackPanel>
+
+                        <CheckBox Content="Enter Mean Times (1/λ, 1/μ) instead of rates"
+                                  IsChecked="{Binding UseMeanTimes}"
+                                  Visibility="{Binding ShowRateMeanToggle, Converter={StaticResource BoolToVis}}"
+                                  FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,0,0,10" />
+
+                        <!-- Arrival Process -->
+                        <Border Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="ARRIVAL PROCESS" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6" />
+                                <TextBlock Text="Arrival Distribution" Style="{StaticResource FieldLabelText}" />
+                                <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableArrivalDistributions}" SelectedItem="{Binding ArrivalDistribution}" Padding="8,6" FontSize="12.5" Margin="0,0,0,8" />
+
+                                <!-- Poisson λ (mean min b/w arrivals) -->
+                                <StackPanel Visibility="{Binding IsArrivalPoisson, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Poisson Mean λ (avg min b/w arrivals)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanInterarrivalTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N2}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+
+                                <!-- Exponential / Normal / Gamma / Deterministic Rate or Mean -->
+                                <StackPanel Visibility="{Binding ShowArrivalRateBox, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Arrival Rate λ (cust / unit time)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding ShowArrivalMeanBox, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Mean Inter-Arrival Time (1/λ)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanInterarrivalTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+
+                                <!-- Uniform [a, b] -->
+                                <Grid Visibility="{Binding IsArrivalUniform, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Min (a)" Style="{StaticResource FieldLabelText}" />
+                                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalMin, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="13" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Max (b)" Style="{StaticResource FieldLabelText}" />
+                                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalMax, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="13" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Visibility="{Binding NeedsArrivalVariance, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="Inter-arrival Variance Var(A)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ArrivalTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding ArrivalHelperText}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="2,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Service Process -->
+                        <Border Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="SERVICE PROCESS" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource SuccessBrush}" Margin="0,0,0,6" />
+                                <TextBlock Text="Service Distribution" Style="{StaticResource FieldLabelText}" />
+                                <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding AvailableServiceDistributions}" SelectedItem="{Binding ServiceDistribution}" Padding="8,6" FontSize="12.5" Margin="0,0,0,8" />
+
+                                <StackPanel Visibility="{Binding ShowServiceRateBox, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Service Rate μ (per server)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceRate, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+                                <StackPanel Visibility="{Binding ShowServiceMeanBox, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="Mean Service Time (1/μ)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding MeanServiceTime, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+
+                                <Grid Visibility="{Binding IsServiceUniform, Converter={StaticResource BoolToVis}}">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="Min (a)" Style="{StaticResource FieldLabelText}" />
+                                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceMin, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="13" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Max (b)" Style="{StaticResource FieldLabelText}" />
+                                        <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceMax, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="13" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Visibility="{Binding NeedsServiceVariance, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                    <TextBlock Text="Service Variance Var(S)" Style="{StaticResource FieldLabelText}" />
+                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ServiceTimeVariance, UpdateSourceTrigger=PropertyChanged, StringFormat=N4}" Padding="8,6" FontSize="13" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding ServiceHelperText}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="2,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Stopping Rule (Poisson CDF=1 vs Clock Stop Time — no Customer Count / Warm-up / Seed) -->
+                        <Border Background="#EEF3FF" BorderBrush="#D0DEFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,8" Visibility="{Binding IsArrivalPoisson, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="Poisson CDF Stop: Lookup table builds until CDF = 1.0000 and stops automatically." FontSize="11" Foreground="{StaticResource AccentDarkBrush}" TextWrapping="Wrap" />
+                        </Border>
+
+                        <StackPanel Visibility="{Binding UsesClockStopTime, Converter={StaticResource BoolToVis}}" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding TimeUnitLabel, StringFormat='Simulation Stop Clock ({0})'}" Style="{StaticResource FieldLabelText}" />
+                            <TextBox Style="{StaticResource InputTextBox}" Text="{Binding StopTime, UpdateSourceTrigger=PropertyChanged}" Padding="8,6" FontSize="13" />
+                            <TextBlock Text="Arrivals stop once clock reaches Stop Time; queued customers finish." FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="2,3,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <CheckBox Content="First customer arrives at T = 0" IsChecked="{Binding FirstArrivalAtZero}" FontSize="11.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="2,0,0,10" />
+
+                        <TextBlock Text="{Binding ErrorMessage}" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" FontSize="11.5" Margin="2,0,0,8" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding DataImportSummary}" Foreground="{StaticResource SuccessBrush}" TextWrapping="Wrap" FontSize="11" Margin="2,0,0,8" Visibility="{Binding HasDataImportSummary, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- Single Clean Execution Control: Run (auto step-by-step) + Reset -->
+                        <Button Content="Run Simulation" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}" HorizontalAlignment="Stretch" Padding="14,10" Margin="0,4,0,6" />
+                        <Button Content="Reset" Style="{StaticResource SmallActionButton}" Command="{Binding ResetCommand}" HorizontalAlignment="Stretch" Padding="10,6" />
                     </StackPanel>
-                </DockPanel>
+                </ScrollViewer>
             </Border>
 
-            <!-- Welcome Card before first run -->
-            <Border Grid.Row="2" Style="{StaticResource CardBorder}" Visibility="{Binding ShowWelcomeCard, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="540" Padding="34">
-                <StackPanel HorizontalAlignment="Center">
-                    <TextBlock Text="Ready to Simulate" FontFamily="Segoe UI Semibold" FontSize="22" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Text="Configure servers, arrival &amp; service distributions (Exponential, Poisson, Uniform [a, b], Normal, Gamma), and priority discipline on the left — or launch a preset below." TextWrapping="Wrap" TextAlignment="Center" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,10,0,22" />
-                    <WrapPanel HorizontalAlignment="Center">
-                        <Button Content="Run Simulation" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}" Margin="0,0,10,8" />
-                        <Button Content="Load J. Clothing Preset" Style="{StaticResource SecondaryButton}" Command="{Binding LoadJClothingPresetCommand}" Margin="0,0,0,8" />
-                    </WrapPanel>
-                </StackPanel>
-            </Border>
-
-            <!-- Tabbed Simulation Workspace -->
-            <Grid Grid.Row="2" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+            <!-- RIGHT WORKSPACE -->
+            <Grid Grid.Column="2">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="14" />
+                    <RowDefinition Height="12" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Tab Strip (2 Clean Tabs) -->
-                <Border Grid.Row="0" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton Content="Simulator" GroupName="SimTabs" Style="{StaticResource SubTabButton}" IsChecked="{Binding SelectedSubTab, Converter={StaticResource StringEquals}, ConverterParameter=Simulator}" />
-                        <RadioButton Content="Summary &amp; Visualizations" GroupName="SimTabs" Style="{StaticResource SubTabButton}" IsChecked="{Binding SelectedSubTab, Converter={StaticResource StringEquals}, ConverterParameter=Report}" />
+                <!-- Top Status Banner -->
+                <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="18,12">
+                    <DockPanel>
+                        <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+                            <Button Content="{Binding AutoPlayButtonText}" Style="{StaticResource SmallActionButton}" Command="{Binding ToggleAutoPlayCommand}" Visibility="{Binding CanPauseOrResume, Converter={StaticResource BoolToVis}}" Margin="0,0,6,0" />
+                            <Button Content="Show Arrivals &amp; Service Calculations" Style="{StaticResource SecondaryButton}" Command="{Binding OpenCalculationsModalCommand}" Padding="11,6" FontSize="11.5" Margin="0,0,6,0" />
+                            <Button Content="Export CSV" Style="{StaticResource SmallActionButton}" Command="{Binding ExportCsvCommand}" />
+                        </WrapPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding HeaderTitle}" FontFamily="Segoe UI Semibold" FontSize="18.5" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding HeaderSubtitle}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Welcome Card before first run -->
+                <Border Grid.Row="2" Style="{StaticResource CardBorder}" Visibility="{Binding ShowWelcomeCard, Converter={StaticResource BoolToVis}}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="540" Padding="32">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="Ready to Simulate" FontFamily="Segoe UI Semibold" FontSize="22" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Configure servers, priority classes, and arrival/service distributions on the left, then click Run Simulation to watch live step-by-step execution." TextWrapping="Wrap" TextAlignment="Center" FontSize="13.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,10,0,22" />
+                        <WrapPanel HorizontalAlignment="Center">
+                            <Button Content="Run Simulation" Style="{StaticResource PrimaryButton}" Command="{Binding RunCommand}" Margin="0,0,10,8" />
+                            <Button Content="Load J. Clothing Preset" Style="{StaticResource SecondaryButton}" Command="{Binding LoadJClothingPresetCommand}" Margin="0,0,0,8" />
+                        </WrapPanel>
                     </StackPanel>
                 </Border>
 
-                <!-- TAB 1: SIMULATOR (LIVE WAITING QUEUE + SIMULATION TABLE) -->
-                <Grid Grid.Row="2" Visibility="{Binding SelectedSubTab, Converter={StaticResource StringToVis}, ConverterParameter=Simulator}">
+                <!-- Tabbed Simulation Workspace (2 Clean Tabs) -->
+                <Grid Grid.Row="2" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="12" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- LIVE WAITING QUEUE & CHECKOUT COUNTERS (Directly above table) -->
-                    <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14,12">
-                        <StackPanel>
-                            <DockPanel Margin="0,0,0,8">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="Live Waiting Queue &amp; Counters" FontFamily="Segoe UI Semibold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                    <Border Background="#EEF3FF" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding WaitingQueueItems.Count, StringFormat='Waiting: {0}'}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-                                    </Border>
-                                </StackPanel>
-
-                                <!-- Manual Add / Remove Controls -->
-                                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Visibility="{Binding HasPriority, Converter={StaticResource BoolToVis}}" Margin="0,0,8,0">
-                                        <TextBlock Text="P:" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,4,0" />
-                                        <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding PriorityChoices}" SelectedItem="{Binding ManualPriority}" Width="54" Padding="6,3" FontSize="11.5" />
-                                    </StackPanel>
-                                    <TextBlock Text="Svc:" VerticalAlignment="Center" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,4,0" />
-                                    <TextBox Style="{StaticResource InputTextBox}" Text="{Binding ManualServiceTimeText, UpdateSourceTrigger=PropertyChanged}" Width="56" Padding="6,3" FontSize="11.5" Margin="0,0,8,0" />
-                                    <Button Content="+ Add Customer" Style="{StaticResource PrimaryButton}" Command="{Binding AddManualCustomerCommand}" Padding="10,5" FontSize="11.5" Margin="0,0,6,0" />
-                                    <Button Content="− Remove Customer" Style="{StaticResource SmallActionButton}" Command="{Binding RemoveManualCustomerCommand}" Padding="10,5" FontSize="11.5" />
-                                </WrapPanel>
-                            </DockPanel>
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="12" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <!-- Active Servers -->
-                                <ItemsControl Grid.Column="0" ItemsSource="{Binding ServerSummaries}" VerticalAlignment="Center">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="#F0F5FF" BorderBrush="#C7D7FE" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,8,0" MinWidth="105">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding ServerName}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    <TextBlock Text="{Binding CurrentCustomerLabel, TargetNullValue='IDLE'}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,1,0,0" />
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <!-- Horizontal Moving Waiting Queue Lane -->
-                                <Border Grid.Column="2" Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8,4" MinHeight="52">
-                                    <Grid>
-                                        <TextBlock Text="Waiting queue is empty — step through or click '+ Add Customer' in Step Mode to visualize movement." FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding IsWaitingQueueEmpty, Converter={StaticResource BoolToVis}}" />
-                                        <ListBox ItemsSource="{Binding WaitingQueueItems}" SelectedItem="{Binding SelectedQueuedCustomer}" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
-                                            <ListBox.ItemsPanel>
-                                                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                            </ListBox.ItemsPanel>
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border Background="#EEF3FF" BorderBrush="#B6CCFE" BorderThickness="1" CornerRadius="7" Padding="9,4" Margin="2,1" MinWidth="92">
-                                                        <StackPanel>
-                                                            <DockPanel>
-                                                                <TextBlock Text="{Binding Label}" FontWeight="Bold" FontSize="12" Foreground="{StaticResource AccentBrush}" />
-                                                                <Border DockPanel.Dock="Right" Background="White" CornerRadius="5" Padding="5,0" Margin="6,0,0,0">
-                                                                    <TextBlock Text="{Binding PriorityLabel}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
-                                                                </Border>
-                                                            </DockPanel>
-                                                            <TextBlock Text="{Binding RemainingServiceTime, StringFormat='Rem: {0:F2}'}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
-                                                        </StackPanel>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </Grid>
-                                </Border>
-                            </Grid>
+                    <!-- Tab Strip -->
+                    <Border Grid.Row="0" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Content="Simulator" GroupName="SimTabs" Style="{StaticResource SubTabButton}" IsChecked="{Binding SelectedSubTab, Converter={StaticResource StringEquals}, ConverterParameter=Simulator}" />
+                            <RadioButton Content="Report &amp; Visualization" GroupName="SimTabs" Style="{StaticResource SubTabButton}" IsChecked="{Binding SelectedSubTab, Converter={StaticResource StringEquals}, ConverterParameter=Report}" />
                         </StackPanel>
                     </Border>
 
-                    <!-- SIMULATION TABLE (Compact, high-clarity fit) -->
-                    <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="16,14">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="10" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-                            <DockPanel Grid.Row="0">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding FilteredCustomers.Count, StringFormat='Customer Simulation Records ({0})'}" FontFamily="Segoe UI Semibold" FontSize="14.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
-                                    <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}" Width="135" Padding="8,4" FontSize="11.5" />
-                                </StackPanel>
-                                <Button DockPanel.Dock="Right" Content="Export CSV" Style="{StaticResource SmallActionButton}" Command="{Binding ExportCsvCommand}" />
-                            </DockPanel>
+                    <!-- TAB 1: SIMULATOR (LIVE WAITING QUEUE + SIMULATION TABLE) -->
+                    <Grid Grid.Row="2" Visibility="{Binding SelectedSubTab, Converter={StaticResource StringToVis}, ConverterParameter=Simulator}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="12" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
 
-                            <DataGrid Grid.Row="2" ItemsSource="{Binding FilteredCustomers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="1" BorderBrush="{StaticResource CardBorderBrush}" Background="White" FontSize="11.5" RowHeight="28" CanUserSortColumns="True" HorizontalScrollBarVisibility="Disabled">
-                                <DataGrid.ColumnHeaderStyle>
-                                    <Style TargetType="DataGridColumnHeader">
-                                        <Setter Property="Background" Value="#F4F7FC" />
-                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                                        <Setter Property="FontSize" Value="10" />
-                                        <Setter Property="FontWeight" Value="Bold" />
-                                        <Setter Property="Padding" Value="6,6" />
-                                        <Setter Property="BorderBrush" Value="#E4E9F2" />
-                                        <Setter Property="BorderThickness" Value="0,0,0,1" />
-                                    </Style>
-                                </DataGrid.ColumnHeaderStyle>
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="ID" Binding="{Binding Label}" Width="0.6*" FontWeight="SemiBold" />
-                                    <DataGridTextColumn Header="INTER-ARR" Binding="{Binding InterarrivalTime, StringFormat=F2}" Width="0.9*" />
-                                    <DataGridTextColumn Header="ARRIVAL" Binding="{Binding ArrivalTime, StringFormat=F2}" Width="0.85*" />
-                                    <DataGridTextColumn Header="SERVICE" Binding="{Binding ServiceTime, StringFormat=F2}" Width="0.8*" />
-                                    <DataGridTextColumn Header="PRIO" Binding="{Binding PriorityLabel}" Width="0.6*" FontWeight="SemiBold" />
-                                    <DataGridTextColumn Header="SRV" Binding="{Binding ServerLabel}" Width="0.6*" />
-                                    <DataGridTextColumn Header="START" Binding="{Binding ServiceStartTime, StringFormat=F2, TargetNullValue=-}" Width="0.8*" />
-                                    <DataGridTextColumn Header="END" Binding="{Binding DepartureTime, StringFormat=F2, TargetNullValue=-}" Width="0.8*" />
-                                    <DataGridTextColumn Header="WAIT" Binding="{Binding WaitTime, StringFormat=F2}" Width="0.8*" />
-                                    <DataGridTextColumn Header="RESP" Binding="{Binding ResponseTime, StringFormat=F2}" Width="0.8*" />
-                                    <DataGridTextColumn Header="TAT" Binding="{Binding TurnaroundTime, StringFormat=F2}" Width="0.8*" FontWeight="SemiBold" />
-                                    <DataGridTemplateColumn Header="STATUS" Width="1.15*">
-                                        <DataGridTemplateColumn.CellTemplate>
+                        <!-- LIVE WAITING QUEUE & CHECKOUT COUNTERS (Directly above table) -->
+                        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="14,12">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Live Waiting Queue &amp; Counters" FontFamily="Segoe UI Semibold" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                        <Border Background="#EEF3FF" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding WaitingQueueItems.Count, StringFormat='Waiting: {0}'}" FontSize="11" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" MaxWidth="420" />
+                                        <ColumnDefinition Width="12" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Active Servers -->
+                                    <ItemsControl Grid.Column="0" ItemsSource="{Binding ServerSummaries}" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Border x:Name="Pill" CornerRadius="8" Padding="6,1" HorizontalAlignment="Left" Background="#EEF2F7">
-                                                    <TextBlock x:Name="PillText" Text="{Binding Status}" FontSize="10" FontWeight="SemiBold" Foreground="#475569" />
+                                                <Border Background="#F0F5FF" BorderBrush="#C7D7FE" BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,8,4" MinWidth="98">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding ServerName}" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                        <TextBlock Text="{Binding CurrentCustomerLabel, TargetNullValue='IDLE'}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" Margin="0,1,0,0" />
+                                                    </StackPanel>
                                                 </Border>
-                                                <DataTemplate.Triggers>
-                                                    <DataTrigger Binding="{Binding Status}" Value="Served">
-                                                        <Setter TargetName="Pill" Property="Background" Value="#E6F7F0" />
-                                                        <Setter TargetName="PillText" Property="Foreground" Value="#159B68" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Status}" Value="InService">
-                                                        <Setter TargetName="Pill" Property="Background" Value="#EAE8FF" />
-                                                        <Setter TargetName="PillText" Property="Foreground" Value="#4F46E5" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Status}" Value="InQueue">
-                                                        <Setter TargetName="Pill" Property="Background" Value="#FFF4E1" />
-                                                        <Setter TargetName="PillText" Property="Foreground" Value="#B36B00" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Status}" Value="Preempted">
-                                                        <Setter TargetName="Pill" Property="Background" Value="#FEF3C7" />
-                                                        <Setter TargetName="PillText" Property="Foreground" Value="#B45309" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding Status}" Value="Removed">
-                                                        <Setter TargetName="Pill" Property="Background" Value="#FEE2E2" />
-                                                        <Setter TargetName="PillText" Property="Foreground" Value="#B91C1C" />
-                                                    </DataTrigger>
-                                                </DataTemplate.Triggers>
                                             </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-                        </Grid>
-                    </Border>
-                </Grid>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
 
-                <!-- TAB 2: SUMMARY & VISUALIZATIONS (PDF EXPORT + SUMMARY + GANTT + GRAPHS) -->
-                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="{Binding SelectedSubTab, Converter={StaticResource StringToVis}, ConverterParameter=Report}">
-                    <StackPanel Margin="0,0,6,8">
-                        <!-- Summary Header & Download PDF Bar -->
-                        <Border Style="{StaticResource CardBorder}" Padding="18,14" Margin="0,0,0,14">
-                            <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="Export CSV" Style="{StaticResource SmallActionButton}" Command="{Binding ExportCsvCommand}" Margin="0,0,8,0" Padding="12,8" />
-                                    <Button Content="Download Report as PDF" Style="{StaticResource PrimaryButton}" Command="{Binding DownloadPdfReportCommand}" Padding="18,9" FontSize="13" />
-                                </StackPanel>
-                                <StackPanel VerticalAlignment="Center">
-                                    <TextBlock Text="Simulation Summary &amp; Visualizations" FontFamily="Segoe UI Semibold" FontSize="16" Foreground="{StaticResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Review the performance summary, per-server Gantt timeline, and graphical plots. The analytical comparison is available in the Report tab." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding ReportExportStatus}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" Visibility="{Binding HasReportExportStatus, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DockPanel>
+                                    <!-- Horizontal Moving Waiting Queue Lane -->
+                                    <Border Grid.Column="2" Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8,4" MinHeight="52">
+                                        <Grid>
+                                            <TextBlock Text="Waiting queue is empty — customers waiting for a server appear here live." FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Visibility="{Binding IsWaitingQueueEmpty, Converter={StaticResource BoolToVis}}" />
+                                            <ListBox ItemsSource="{Binding WaitingQueueItems}" SelectedItem="{Binding SelectedQueuedCustomer}" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                                <ListBox.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+                                                </ListBox.ItemsPanel>
+                                                <ListBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="#EEF3FF" BorderBrush="#B6CCFE" BorderThickness="1" CornerRadius="7" Padding="9,4" Margin="2,1" MinWidth="90">
+                                                            <StackPanel>
+                                                                <DockPanel>
+                                                                    <TextBlock Text="{Binding Label}" FontWeight="Bold" FontSize="12" Foreground="{StaticResource AccentBrush}" />
+                                                                    <Border DockPanel.Dock="Right" Background="White" CornerRadius="5" Padding="5,0" Margin="6,0,0,0" Visibility="{Binding Data.ShowPriorityColumn, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="{Binding PriorityLabel}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                                    </Border>
+                                                                </DockPanel>
+                                                                <TextBlock Text="{Binding RemainingServiceTime, StringFormat='Rem: {0:F2}'}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ListBox.ItemTemplate>
+                                            </ListBox>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </StackPanel>
                         </Border>
 
-                        <!-- 1. SUMMARY KPI CARDS -->
-                        <UniformGrid Columns="4" Margin="0,0,0,14">
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,10,10">
-                                <StackPanel>
-                                    <TextBlock Text="Total Generated / Served" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock FontFamily="Segoe UI Semibold" FontSize="23" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0">
-                                        <Run Text="{Binding Snapshot.TotalServed, Mode=OneWay}" />
-                                        <Run Text=" / " Foreground="{StaticResource TextSecondaryBrush}" FontSize="16" />
-                                        <Run Text="{Binding Snapshot.TotalGenerated, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="16" />
-                                    </TextBlock>
-                                    <TextBlock Text="{Binding Snapshot.Throughput, StringFormat='Throughput: {0:F4} / unit'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
+                        <!-- SIMULATION TABLE (Compact, high-clarity fit) -->
+                        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="16,12">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="8" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding FilteredCustomers.Count, StringFormat='Customer Simulation Records ({0})'}" FontFamily="Segoe UI Semibold" FontSize="14.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                        <ComboBox Style="{StaticResource InputComboBox}" ItemsSource="{Binding StatusFilterOptions}" SelectedItem="{Binding SelectedStatusFilter}" Width="135" Padding="8,4" FontSize="11.5" />
+                                    </StackPanel>
+                                    <Button DockPanel.Dock="Right" Content="Show Calculations" Style="{StaticResource SmallActionButton}" Command="{Binding OpenCalculationsModalCommand}" />
+                                </DockPanel>
 
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,10,10">
-                                <StackPanel>
-                                    <TextBlock Text="Avg Waiting Time (Wq)" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.Wq, StringFormat=F3}" Style="{StaticResource MetricValueText}" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding Snapshot.ProbabilityOfWaiting, StringFormat='P(Wait): {0:P1}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,10,10">
-                                <StackPanel>
-                                    <TextBlock Text="Avg Turnaround (W)" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.W, StringFormat=F3}" Style="{StaticResource MetricValueText}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.AvgResponseTime, StringFormat='Avg Response: {0:F3}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <TextBlock Text="Server Utilization (ρ)" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.Rho, StringFormat=P1}" Style="{StaticResource MetricValueText}" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.IdleProportion, StringFormat='Idle (1 - ρ): {0:P1}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,10,0">
-                                <StackPanel>
-                                    <TextBlock Text="Avg Queue Length (Lq)" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.Lq, StringFormat=F3}" Style="{StaticResource MetricValueText}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding Snapshot.MaxQueueLength, StringFormat='Max Queue: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,10,0">
-                                <StackPanel>
-                                    <TextBlock Text="Avg in System (L)" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.L, StringFormat=F3}" Style="{StaticResource MetricValueText}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding Snapshot.Metrics.ServerCount, StringFormat='Servers (c): {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14" Margin="0,0,10,0">
-                                <StackPanel>
-                                    <TextBlock Text="Simulation Clock" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.Clock, StringFormat=F2}" Style="{StaticResource MetricValueText}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding TimeUnitLabel, StringFormat='Unit: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Style="{StaticResource CardBorder}" Padding="16,14">
-                                <StackPanel>
-                                    <TextBlock Text="Events / Removed" Style="{StaticResource MetricLabelText}" />
-                                    <TextBlock Text="{Binding Snapshot.EventsProcessed}" Style="{StaticResource MetricValueText}" Margin="0,4,0,0" />
-                                    <TextBlock Text="{Binding Snapshot.TotalRemoved, StringFormat='Removed from Queue: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-
-                        <!-- 2. SERVER UTILIZATION & PRIORITY-WISE SUMMARY -->
-                        <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14">
-                            <StackPanel>
-                                <TextBlock Text="Server Utilization &amp; Idle Time" Style="{StaticResource CardTitleText}" Margin="0,0,0,10" />
-                                <DataGrid ItemsSource="{Binding ServerSummaries}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="0" Background="Transparent" RowHeight="34" FontSize="12">
+                                <DataGrid Grid.Row="2" ItemsSource="{Binding FilteredCustomers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="1" BorderBrush="{StaticResource CardBorderBrush}" Background="White" FontSize="11.5" RowHeight="27" CanUserSortColumns="True" HorizontalScrollBarVisibility="Auto" ColumnHeaderStyle="{StaticResource CompactHeaderStyle}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="SERVER" Binding="{Binding ServerName}" Width="1.1*" FontWeight="SemiBold" />
-                                        <DataGridTextColumn Header="BUSY TIME" Binding="{Binding BusyTime, StringFormat=F3}" Width="*" />
-                                        <DataGridTextColumn Header="IDLE TIME" Binding="{Binding IdleTime, StringFormat=F3}" Width="*" />
-                                        <DataGridTextColumn Header="SERVED" Binding="{Binding CustomersServed}" Width="0.7*" />
-                                        <DataGridTextColumn Header="WORK SHARE" Binding="{Binding ServiceShare, StringFormat=P1}" Width="0.9*" />
-                                        <DataGridTemplateColumn Header="UTILIZATION" Width="1.4*">
+                                        <DataGridTextColumn Header="ID" Binding="{Binding Label}" Width="0.55*" MinWidth="40" FontWeight="SemiBold" />
+                                        <DataGridTextColumn Header="INTER-ARR" Binding="{Binding InterarrivalTime, StringFormat=F2}" Width="0.85*" MinWidth="68" />
+                                        <DataGridTextColumn Header="ARRIVAL" Binding="{Binding ArrivalTime, StringFormat=F2}" Width="0.8*" MinWidth="62" />
+                                        <DataGridTextColumn Header="SERVICE" Binding="{Binding ServiceTime, StringFormat=F2}" Width="0.8*" MinWidth="62" />
+                                        <DataGridTextColumn Header="PRIO" Binding="{Binding PriorityLabel}" Width="0.55*" MinWidth="44" FontWeight="SemiBold" Visibility="{Binding Data.ShowPriorityColumn, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}" />
+                                        <DataGridTextColumn Header="SRV" Binding="{Binding ServerLabel}" Width="0.55*" MinWidth="44" Visibility="{Binding Data.ShowServerColumn, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}" />
+                                        <DataGridTextColumn Header="START" Binding="{Binding ServiceStartTime, StringFormat=F2, TargetNullValue=-}" Width="0.75*" MinWidth="58" />
+                                        <DataGridTextColumn Header="END" Binding="{Binding DepartureTime, StringFormat=F2, TargetNullValue=-}" Width="0.75*" MinWidth="58" />
+                                        <DataGridTextColumn Header="WAIT" Binding="{Binding WaitTime, StringFormat=F2}" Width="0.75*" MinWidth="58" />
+                                        <DataGridTextColumn Header="RESP" Binding="{Binding ResponseTime, StringFormat=F2}" Width="0.75*" MinWidth="58" />
+                                        <DataGridTextColumn Header="TAT" Binding="{Binding TurnaroundTime, StringFormat=F2}" Width="0.75*" MinWidth="58" FontWeight="SemiBold" />
+                                        <DataGridTemplateColumn Header="STATUS" Width="1.15*" MinWidth="88">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <Grid VerticalAlignment="Center" Margin="4,0">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="52" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <ProgressBar Grid.Column="0" Value="{Binding Utilization, Mode=OneWay}" Maximum="1" Height="8" Foreground="{StaticResource AccentBrush}" Background="#EAEEF7" BorderThickness="0" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Utilization, StringFormat=P1}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="8,0,0,0" />
-                                                    </Grid>
+                                                    <Border x:Name="Pill" CornerRadius="8" Padding="6,1" HorizontalAlignment="Left" Background="#EEF2F7">
+                                                        <TextBlock x:Name="PillText" Text="{Binding Status}" FontSize="10" FontWeight="SemiBold" Foreground="#475569" />
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Served">
+                                                            <Setter TargetName="Pill" Property="Background" Value="#E6F7F0" />
+                                                            <Setter TargetName="PillText" Property="Foreground" Value="#159B68" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="InService">
+                                                            <Setter TargetName="Pill" Property="Background" Value="#EAE8FF" />
+                                                            <Setter TargetName="PillText" Property="Foreground" Value="#4F46E5" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="InQueue">
+                                                            <Setter TargetName="Pill" Property="Background" Value="#FFF4E1" />
+                                                            <Setter TargetName="PillText" Property="Foreground" Value="#B36B00" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Preempted">
+                                                            <Setter TargetName="Pill" Property="Background" Value="#FEF3C7" />
+                                                            <Setter TargetName="PillText" Property="Foreground" Value="#B45309" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Status}" Value="Removed">
+                                                            <Setter TargetName="Pill" Property="Background" Value="#FEE2E2" />
+                                                            <Setter TargetName="PillText" Property="Foreground" Value="#B91C1C" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
                                     </DataGrid.Columns>
                                 </DataGrid>
-                            </StackPanel>
+                            </Grid>
                         </Border>
+                    </Grid>
 
-                        <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14" Visibility="{Binding Snapshot.HasPriority, Converter={StaticResource BoolToVis}}">
-                            <StackPanel>
-                                <TextBlock Text="Priority-Wise Performance Summary" Style="{StaticResource CardTitleText}" Margin="0,0,0,10" />
-                                <DataGrid ItemsSource="{Binding PrioritySummaries}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="0" Background="Transparent" RowHeight="32" FontSize="12">
+                    <!-- TAB 2: REPORT & VISUALIZATION (PDF EXPORT + SUMMARY + GANTT + GRAPHS + COMPARISON) -->
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="{Binding SelectedSubTab, Converter={StaticResource StringToVis}, ConverterParameter=Report}">
+                        <StackPanel Margin="0,0,6,8">
+                            <!-- Report Header & Download PDF Bar -->
+                            <Border Style="{StaticResource CardBorder}" Padding="18,14" Margin="0,0,0,14">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="Export CSV" Style="{StaticResource SmallActionButton}" Command="{Binding ExportCsvCommand}" Margin="0,0,8,0" Padding="12,8" />
+                                        <Button Content="Download Report as PDF" Style="{StaticResource PrimaryButton}" Command="{Binding DownloadPdfReportCommand}" Padding="18,9" FontSize="13" />
+                                    </StackPanel>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Simulation Report &amp; Visual Analytics" FontFamily="Segoe UI Semibold" FontSize="16" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        <TextBlock Text="Complete performance summary, per-server Gantt timeline, graphical plots, and analytical validation — exportable as a formatted PDF report." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding ReportExportStatus}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" Visibility="{Binding HasReportExportStatus, Converter={StaticResource BoolToVis}}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- 1. SUMMARY KPI CARDS -->
+                            <UniformGrid Columns="4" Margin="0,0,0,14">
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,10,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Total Served / Generated" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock FontFamily="Segoe UI Semibold" FontSize="22" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0">
+                                            <Run Text="{Binding Snapshot.TotalServed, Mode=OneWay}" />
+                                            <Run Text=" / " Foreground="{StaticResource TextSecondaryBrush}" FontSize="15" />
+                                            <Run Text="{Binding Snapshot.TotalGenerated, Mode=OneWay}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="15" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Snapshot.Throughput, StringFormat='Throughput: {0:F4} / unit'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,10,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Avg Waiting Time (Wq)" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.Wq, StringFormat=F3}" Style="{StaticResource MetricValueText}" FontSize="22" Foreground="{StaticResource AccentBrush}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Snapshot.ProbabilityOfWaiting, StringFormat='P(Wait): {0:P1}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,10,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Avg Turnaround (W)" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.W, StringFormat=F3}" Style="{StaticResource MetricValueText}" FontSize="22" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.AvgResponseTime, StringFormat='Avg Response: {0:F3}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="Server Utilization (ρ)" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.Rho, StringFormat=P1}" Style="{StaticResource MetricValueText}" FontSize="22" Foreground="{StaticResource SuccessBrush}" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.IdleProportion, StringFormat='Idle (1 - ρ): {0:P1}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Avg Queue Length (Lq)" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.Lq, StringFormat=F3}" Style="{StaticResource MetricValueText}" FontSize="22" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Snapshot.MaxQueueLength, StringFormat='Max Queue: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Avg in System (L)" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.L, StringFormat=F3}" Style="{StaticResource MetricValueText}" FontSize="22" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Snapshot.Metrics.ServerCount, StringFormat='Servers (c): {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12" Margin="0,0,10,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Simulation Clock" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.Clock, StringFormat=F2}" Style="{StaticResource MetricValueText}" FontSize="22" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding TimeUnitLabel, StringFormat='Unit: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorder}" Padding="14,12">
+                                    <StackPanel>
+                                        <TextBlock Text="Events / Removed" Style="{StaticResource MetricLabelText}" />
+                                        <TextBlock Text="{Binding Snapshot.EventsProcessed}" Style="{StaticResource MetricValueText}" FontSize="22" Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding Snapshot.TotalRemoved, StringFormat='Removed from Queue: {0}'}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <!-- 2. SERVER UTILIZATION & PRIORITY-WISE SUMMARY -->
+                            <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="Server Utilization &amp; Idle Time" Style="{StaticResource CardTitleText}" Margin="0,0,0,10" />
+                                    <DataGrid ItemsSource="{Binding ServerSummaries}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="0" Background="Transparent" RowHeight="34" FontSize="12">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="SERVER" Binding="{Binding ServerName}" Width="1.1*" FontWeight="SemiBold" />
+                                            <DataGridTextColumn Header="BUSY TIME" Binding="{Binding BusyTime, StringFormat=F3}" Width="*" />
+                                            <DataGridTextColumn Header="IDLE TIME" Binding="{Binding IdleTime, StringFormat=F3}" Width="*" />
+                                            <DataGridTextColumn Header="SERVED" Binding="{Binding CustomersServed}" Width="0.7*" />
+                                            <DataGridTextColumn Header="WORK SHARE" Binding="{Binding ServiceShare, StringFormat=P1}" Width="0.9*" />
+                                            <DataGridTemplateColumn Header="UTILIZATION" Width="1.4*">
+                                                <DataGridTemplateColumn.CellTemplate>
+                                                    <DataTemplate>
+                                                        <Grid VerticalAlignment="Center" Margin="4,0">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="52" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <ProgressBar Grid.Column="0" Value="{Binding Utilization, Mode=OneWay}" Maximum="1" Height="8" Foreground="{StaticResource AccentBrush}" Background="#EAEEF7" BorderThickness="0" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Utilization, StringFormat=P1}" FontWeight="SemiBold" HorizontalAlignment="Right" Margin="8,0,0,0" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </DataGridTemplateColumn.CellTemplate>
+                                            </DataGridTemplateColumn>
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14" Visibility="{Binding Snapshot.HasPriority, Converter={StaticResource BoolToVis}}">
+                                <StackPanel>
+                                    <TextBlock Text="Priority-Wise Performance Summary" Style="{StaticResource CardTitleText}" Margin="0,0,0,10" />
+                                    <DataGrid ItemsSource="{Binding PrioritySummaries}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="0" Background="Transparent" RowHeight="32" FontSize="12">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="PRIORITY" Binding="{Binding PriorityLabel}" Width="0.8*" FontWeight="Bold" />
+                                            <DataGridTextColumn Header="COUNT" Binding="{Binding Count}" Width="0.7*" />
+                                            <DataGridTextColumn Header="AVG INTER-ARR" Binding="{Binding AvgInterarrival, StringFormat=F3}" Width="*" />
+                                            <DataGridTextColumn Header="AVG SERVICE" Binding="{Binding AvgService, StringFormat=F3}" Width="*" />
+                                            <DataGridTextColumn Header="AVG WAIT (Wq)" Binding="{Binding AvgWait, StringFormat=F3}" Width="*" />
+                                            <DataGridTextColumn Header="AVG RESPONSE" Binding="{Binding AvgResponse, StringFormat=F3}" Width="*" />
+                                            <DataGridTextColumn Header="AVG TURNAROUND" Binding="{Binding AvgTurnaround, StringFormat=F3}" Width="*" FontWeight="SemiBold" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 3. SERVER SERVICE TIMELINE (GANTT CHART) -->
+                            <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="Server Service Timeline (Gantt Chart)" Style="{StaticResource CardTitleText}" Margin="0" />
+                                            <TextBlock Text="{Binding GanttServerCount, StringFormat='Showing {0} server timeline(s) with bottom time axis. Gaps represent server idle time.'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                        </StackPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="−" Style="{StaticResource SmallActionButton}" Command="{Binding ZoomOutGanttCommand}" Width="30" Margin="0,0,4,0" />
+                                            <TextBlock Text="{Binding GanttZoomPercentText}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Margin="4,0" />
+                                            <Button Content="+" Style="{StaticResource SmallActionButton}" Command="{Binding ZoomInGanttCommand}" Width="30" Margin="4,0,6,0" />
+                                            <Button Content="Reset" Style="{StaticResource SmallActionButton}" Command="{Binding ResetZoomGanttCommand}" Margin="0,0,6,0" />
+                                            <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" Click="SaveGanttPng_Click" />
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <WrapPanel Margin="0,0,0,10" Visibility="{Binding Snapshot.HasPriority, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Priority Classes:" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#4F46E5" Margin="0,0,5,0" /><TextBlock Text="P1 (Highest)" FontSize="12" /></StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#0EA5E9" Margin="0,0,5,0" /><TextBlock Text="P2" FontSize="12" /></StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#10B981" Margin="0,0,5,0" /><TextBlock Text="P3" FontSize="12" /></StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#F59E0B" Margin="0,0,5,0" /><TextBlock Text="P4+" FontSize="12" /></StackPanel>
+                                        <StackPanel Orientation="Horizontal"><Border Width="12" Height="12" CornerRadius="3" Background="#4F46E5" BorderBrush="#FACC15" BorderThickness="2" Margin="0,0,5,0" /><TextBlock Text="Preempted Segment" FontSize="12" /></StackPanel>
+                                    </WrapPanel>
+
+                                    <controls:GanttChartControl x:Name="GanttControl" MinHeight="230"
+                                                                Segments="{Binding GanttSegments}"
+                                                                ServerCount="{Binding GanttServerCount}"
+                                                                TotalTime="{Binding GanttTotalTime}"
+                                                                HasPriority="{Binding Snapshot.HasPriority}"
+                                                                ZoomFactor="{Binding GanttZoomFactor}"
+                                                                TimeUnitLabel="{Binding TimeUnitLabel}"
+                                                                SelectedSegment="{Binding SelectedGanttSegment, Mode=TwoWay}" />
+
+                                    <Border Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0" Visibility="{Binding HasSelectedGanttSegment, Converter={StaticResource BoolToVis}}">
+                                        <WrapPanel>
+                                            <TextBlock FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,16,0">
+                                                <Run Text="{Binding SelectedGanttSegment.CustomerLabel, Mode=OneWay}" />
+                                                <Run Text="{Binding SelectedGanttSegment.ServerId, StringFormat=' (Server {0})', Mode=OneWay}" />
+                                            </TextBlock>
+                                            <TextBlock Text="{Binding SelectedGanttSegment.CustomerArrivalTime, StringFormat='Arrival: {0:F3}'}" Margin="0,0,14,0" />
+                                            <TextBlock Text="{Binding SelectedGanttSegment.StartTime, StringFormat='Segment Start: {0:F3}'}" Margin="0,0,14,0" />
+                                            <TextBlock Text="{Binding SelectedGanttSegment.EndTime, StringFormat='Segment End: {0:F3}'}" Margin="0,0,14,0" />
+                                            <TextBlock Text="{Binding SelectedGanttSegment.CustomerTotalWait, StringFormat='Total Wait: {0:F3}'}" Margin="0,0,14,0" />
+                                            <TextBlock Text="{Binding SelectedGanttSegment.CustomerResponseTime, StringFormat='Response: {0:F3}'}" Margin="0,0,14,0" />
+                                            <TextBlock Text="{Binding SelectedGanttSegment.Priority, StringFormat='Priority: P{0}'}" FontWeight="SemiBold" />
+                                        </WrapPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 4. GRAPHICAL CHARTS (2x2) -->
+                            <UniformGrid Columns="2" Margin="0,0,0,14">
+                                <Border Style="{StaticResource CardBorder}" Padding="14" Height="285" Margin="0,0,12,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                        <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveWaitPlot_Click" />
+                                        <oxy:PlotView Grid.Row="1" Model="{Binding WaitingTimePlot}" Background="Transparent" />
+                                    </Grid>
+                                </Border>
+                                <Border Style="{StaticResource CardBorder}" Padding="14" Height="285" Margin="0,0,0,12">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                        <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveTurnaroundPlot_Click" />
+                                        <oxy:PlotView Grid.Row="1" Model="{Binding TurnaroundPlot}" Background="Transparent" />
+                                    </Grid>
+                                </Border>
+                                <Border Style="{StaticResource CardBorder}" Padding="14" Height="285" Margin="0,0,12,0">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                        <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveQueuePlot_Click" />
+                                        <oxy:PlotView Grid.Row="1" Model="{Binding QueueLengthPlot}" Background="Transparent" />
+                                    </Grid>
+                                </Border>
+                                <Border Style="{StaticResource CardBorder}" Padding="14" Height="285">
+                                    <Grid>
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                                        <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveArrivalPlot_Click" />
+                                        <oxy:PlotView Grid.Row="1" Model="{Binding ArrivalServicePlot}" Background="Transparent" />
+                                    </Grid>
+                                </Border>
+                            </UniformGrid>
+
+                            <!-- 5. SIMULATED VS TABULATED (ANALYTICAL) -->
+                            <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="Simulated vs. Tabulated (Analytical) Comparison" Style="{StaticResource CardTitleText}" Margin="0" />
+                                            <TextBlock Text="{Binding AnalyticalReference.ModelName, StringFormat='Analytical baseline model: {0} (Note: standard analytical formulas assume FIFO; priority runs compare against overall capacity baseline).'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button DockPanel.Dock="Right" Content="Save Chart PNG" Style="{StaticResource SmallActionButton}" Click="SaveComparisonPlot_Click" />
+                                    </DockPanel>
+                                    <DataGrid ItemsSource="{Binding ComparisonRows}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="0" Background="Transparent" RowHeight="34" FontSize="12">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="MEASURE" Binding="{Binding Metric}" Width="1.6*" FontWeight="SemiBold" />
+                                            <DataGridTextColumn Header="UNIT" Binding="{Binding Unit}" Width="1.1*" />
+                                            <DataGridTextColumn Header="TABULATED (ANALYTICAL)" Binding="{Binding Analytical}" Width="1.1*" />
+                                            <DataGridTextColumn Header="SIMULATED" Binding="{Binding Simulated}" Width="*" FontWeight="SemiBold" />
+                                            <DataGridTextColumn Header="DIFFERENCE" Binding="{Binding Difference}" Width="1.3*" Foreground="{StaticResource AccentBrush}" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource CardBorder}" Padding="16" Height="310">
+                                <oxy:PlotView Model="{Binding TabulatedComparisonPlot}" Background="Transparent" />
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- LAYER 2: BLURRED-BACKDROP ARRIVAL & SERVICE CALCULATIONS MODAL -->
+        <Grid Visibility="{Binding IsCalculationsModalOpen, Converter={StaticResource BoolToVis}}">
+            <Border Background="#4D162033" MouseLeftButtonDown="CalculationsBackdrop_MouseDown" />
+            <Border Style="{StaticResource CardBorder}" MaxWidth="1040" MaxHeight="680" Margin="32" Padding="22" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Modal Header -->
+                    <DockPanel Grid.Row="0">
+                        <Button DockPanel.Dock="Right" Content="Close ✕" Style="{StaticResource SmallActionButton}" Command="{Binding CloseCalculationsModalCommand}" Padding="12,6" />
+                        <StackPanel>
+                            <TextBlock Text="Arrivals &amp; Service Generation Calculations" FontFamily="Segoe UI Semibold" FontSize="17" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="Shows exact stochastic lookup tables, random numbers R, and inverse-transform formulas used for each customer." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Formula Summary Strip -->
+                    <Border Grid.Row="2" Background="#F4F7FC" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Snapshot.ArrivalFormulaSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentDarkBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Snapshot.ServiceFormulaSummary}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource SuccessBrush}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Modal Scrollable Tables -->
+                    <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <!-- Poisson CDF Lookup Table (shown when Poisson arrivals selected) -->
+                            <StackPanel Visibility="{Binding Snapshot.HasPoissonLookupTable, Converter={StaticResource BoolToVis}}" Margin="0,0,0,16">
+                                <TextBlock Text="Poisson Arrival CDF Lookup Table (Stops when Cumulative Probability = 1.0000)" FontFamily="Segoe UI Semibold" FontSize="13.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                <DataGrid ItemsSource="{Binding Snapshot.PoissonLookupTable}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="1" BorderBrush="{StaticResource CardBorderBrush}" Background="White" FontSize="11.5" RowHeight="26" ColumnHeaderStyle="{StaticResource CompactHeaderStyle}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="PRIORITY" Binding="{Binding PriorityLabel}" Width="0.8*" FontWeight="Bold" />
-                                        <DataGridTextColumn Header="COUNT" Binding="{Binding Count}" Width="0.7*" />
-                                        <DataGridTextColumn Header="AVG INTER-ARR" Binding="{Binding AvgInterarrival, StringFormat=F3}" Width="*" />
-                                        <DataGridTextColumn Header="AVG SERVICE" Binding="{Binding AvgService, StringFormat=F3}" Width="*" />
-                                        <DataGridTextColumn Header="AVG WAIT (Wq)" Binding="{Binding AvgWait, StringFormat=F3}" Width="*" />
-                                        <DataGridTextColumn Header="AVG RESPONSE" Binding="{Binding AvgResponse, StringFormat=F3}" Width="*" />
-                                        <DataGridTextColumn Header="AVG TURNAROUND" Binding="{Binding AvgTurnaround, StringFormat=F3}" Width="*" FontWeight="SemiBold" />
+                                        <DataGridTextColumn Header="NO. OF MIN B/W ARRIVALS (x)" Binding="{Binding Value}" Width="*" FontWeight="SemiBold" />
+                                        <DataGridTextColumn Header="PMF P(X = x)" Binding="{Binding Pmf, StringFormat=F4}" Width="*" />
+                                        <DataGridTextColumn Header="CUMULATIVE PROBABILITY" Binding="{Binding CumulativeProb, StringFormat=F4}" Width="1.2*" FontWeight="SemiBold" />
+                                        <DataGridTextColumn Header="CUM PROB LOOKUP" Binding="{Binding CumProbLookup, StringFormat=F4}" Width="1.1*" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </StackPanel>
-                        </Border>
 
-                        <!-- 3. SERVER SERVICE TIMELINE (GANTT CHART) -->
-                        <Border Style="{StaticResource CardBorder}" Padding="18" Margin="0,0,0,14">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,10">
-                                    <StackPanel>
-                                        <TextBlock Text="Server Service Timeline (Gantt Chart)" Style="{StaticResource CardTitleText}" Margin="0" />
-                                        <TextBlock Text="{Binding GanttServerCount, StringFormat='Showing {0} server timeline(s) with bottom time axis. Gaps represent server idle time.'}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                    </StackPanel>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="−" Style="{StaticResource SmallActionButton}" Command="{Binding ZoomOutGanttCommand}" Width="30" Margin="0,0,4,0" />
-                                        <TextBlock Text="{Binding GanttZoomPercentText}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Margin="4,0" />
-                                        <Button Content="+" Style="{StaticResource SmallActionButton}" Command="{Binding ZoomInGanttCommand}" Width="30" Margin="4,0,6,0" />
-                                        <Button Content="Reset" Style="{StaticResource SmallActionButton}" Command="{Binding ResetZoomGanttCommand}" Margin="0,0,6,0" />
-                                        <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" Click="SaveGanttPng_Click" />
-                                    </StackPanel>
-                                </DockPanel>
-
-                                <WrapPanel Margin="0,0,0,10" Visibility="{Binding Snapshot.HasPriority, Converter={StaticResource BoolToVis}}">
-                                    <TextBlock Text="Priority Classes:" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#4F46E5" Margin="0,0,5,0" /><TextBlock Text="P1 (Highest)" FontSize="12" /></StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#0EA5E9" Margin="0,0,5,0" /><TextBlock Text="P2" FontSize="12" /></StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#10B981" Margin="0,0,5,0" /><TextBlock Text="P3" FontSize="12" /></StackPanel>
-                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,0"><Border Width="12" Height="12" CornerRadius="3" Background="#F59E0B" Margin="0,0,5,0" /><TextBlock Text="P4+" FontSize="12" /></StackPanel>
-                                    <StackPanel Orientation="Horizontal"><Border Width="12" Height="12" CornerRadius="3" Background="#4F46E5" BorderBrush="#FACC15" BorderThickness="2" Margin="0,0,5,0" /><TextBlock Text="Preempted Segment" FontSize="12" /></StackPanel>
-                                </WrapPanel>
-
-                                <controls:GanttChartControl x:Name="GanttControl" MinHeight="230"
-                                                            Segments="{Binding GanttSegments}"
-                                                            ServerCount="{Binding GanttServerCount}"
-                                                            TotalTime="{Binding GanttTotalTime}"
-                                                            HasPriority="{Binding Snapshot.HasPriority}"
-                                                            ZoomFactor="{Binding GanttZoomFactor}"
-                                                            TimeUnitLabel="{Binding TimeUnitLabel}"
-                                                            SelectedSegment="{Binding SelectedGanttSegment, Mode=TwoWay}" />
-
-                                <Border Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,10,0,0" Visibility="{Binding HasSelectedGanttSegment, Converter={StaticResource BoolToVis}}">
-                                    <WrapPanel>
-                                        <TextBlock FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,16,0">
-                                            <Run Text="{Binding SelectedGanttSegment.CustomerLabel, Mode=OneWay}" />
-                                            <Run Text="{Binding SelectedGanttSegment.ServerId, StringFormat=' (Server {0})', Mode=OneWay}" />
-                                        </TextBlock>
-                                        <TextBlock Text="{Binding SelectedGanttSegment.CustomerArrivalTime, StringFormat='Arrival: {0:F3}'}" Margin="0,0,14,0" />
-                                        <TextBlock Text="{Binding SelectedGanttSegment.StartTime, StringFormat='Segment Start: {0:F3}'}" Margin="0,0,14,0" />
-                                        <TextBlock Text="{Binding SelectedGanttSegment.EndTime, StringFormat='Segment End: {0:F3}'}" Margin="0,0,14,0" />
-                                        <TextBlock Text="{Binding SelectedGanttSegment.CustomerTotalWait, StringFormat='Total Wait: {0:F3}'}" Margin="0,0,14,0" />
-                                        <TextBlock Text="{Binding SelectedGanttSegment.CustomerResponseTime, StringFormat='Response: {0:F3}'}" Margin="0,0,14,0" />
-                                        <TextBlock Text="{Binding SelectedGanttSegment.Priority, StringFormat='Priority: P{0}'}" FontWeight="SemiBold" />
-                                    </WrapPanel>
-                                </Border>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- 4. GRAPHICAL CHARTS (2x2) -->
-                        <UniformGrid Columns="2" Margin="0,0,0,14">
-                            <Border Style="{StaticResource CardBorder}" Padding="14" Height="300" Margin="0,0,12,12">
-                                <Grid>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                    <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveWaitPlot_Click" />
-                                    <oxy:PlotView Grid.Row="1" Model="{Binding WaitingTimePlot}" Background="Transparent" />
-                                </Grid>
-                            </Border>
-                            <Border Style="{StaticResource CardBorder}" Padding="14" Height="300" Margin="0,0,0,12">
-                                <Grid>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                    <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveTurnaroundPlot_Click" />
-                                    <oxy:PlotView Grid.Row="1" Model="{Binding TurnaroundPlot}" Background="Transparent" />
-                                </Grid>
-                            </Border>
-                            <Border Style="{StaticResource CardBorder}" Padding="14" Height="300" Margin="0,0,12,0">
-                                <Grid>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                    <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveQueuePlot_Click" />
-                                    <oxy:PlotView Grid.Row="1" Model="{Binding QueueLengthPlot}" Background="Transparent" />
-                                </Grid>
-                            </Border>
-                            <Border Style="{StaticResource CardBorder}" Padding="14" Height="300">
-                                <Grid>
-                                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                                    <Button Content="Save PNG" Style="{StaticResource SmallActionButton}" HorizontalAlignment="Right" Click="SaveArrivalPlot_Click" />
-                                    <oxy:PlotView Grid.Row="1" Model="{Binding ArrivalServicePlot}" Background="Transparent" />
-                                </Grid>
-                            </Border>
-                        </UniformGrid>
-
-                    </StackPanel>
-                </ScrollViewer>
-            </Grid>
+                            <!-- Generated Customers Formula Breakdown Table -->
+                            <TextBlock Text="Customer-by-Customer Arrival &amp; Service Calculation Steps" FontFamily="Segoe UI Semibold" FontSize="13.5" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                            <DataGrid ItemsSource="{Binding Snapshot.Customers}" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#EEF2F8" BorderThickness="1" BorderBrush="{StaticResource CardBorderBrush}" Background="White" FontSize="11.5" RowHeight="27" ColumnHeaderStyle="{StaticResource CompactHeaderStyle}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="CUST #" Binding="{Binding Label}" Width="0.55*" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="ARR R#" Binding="{Binding ArrivalRandom, StringFormat=F4, TargetNullValue=-}" Width="0.7*" />
+                                    <DataGridTextColumn Header="ARRIVAL FORMULA" Binding="{Binding ArrivalFormula}" Width="2.1*" />
+                                    <DataGridTextColumn Header="INTER-ARR" Binding="{Binding InterarrivalTime, StringFormat=F2}" Width="0.75*" />
+                                    <DataGridTextColumn Header="ARRIVAL" Binding="{Binding ArrivalTime, StringFormat=F2}" Width="0.7*" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="SVC R#" Binding="{Binding ServiceRandom, StringFormat=F4, TargetNullValue=-}" Width="0.7*" />
+                                    <DataGridTextColumn Header="SERVICE FORMULA" Binding="{Binding ServiceFormula}" Width="2.1*" />
+                                    <DataGridTextColumn Header="SERVICE" Binding="{Binding ServiceTime, StringFormat=F2}" Width="0.7*" FontWeight="SemiBold" />
+                                    <DataGridTextColumn Header="PRIO" Binding="{Binding PriorityLabel}" Width="0.55*" Visibility="{Binding Data.ShowPriorityColumn, Source={StaticResource VmProxy}, Converter={StaticResource BoolToVis}}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>
