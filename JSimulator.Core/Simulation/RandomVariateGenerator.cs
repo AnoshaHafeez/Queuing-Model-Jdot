@@ -65,10 +65,9 @@ public class RandomVariateGenerator
     /// <summary>Draws the next random variate together with R and exact formula trace.</summary>
     public VariateTrace NextWithTrace(bool allowZero = false)
     {
-        const double floor = 1e-6;
         VariateTrace result = _distribution switch
         {
-            DistributionType.Deterministic => new VariateTrace(_mean, null, $"Constant = {_mean:F3}"),
+            DistributionType.Deterministic => new VariateTrace(_mean, null, $"Constant = {_mean:F2}"),
             DistributionType.Exponential => NextExponentialWithTrace(_mean),
             DistributionType.Poisson => NextPoissonFromLookupWithTrace(_poissonTable),
             DistributionType.Uniform => NextUniformWithTrace(_mean, _variance),
@@ -77,13 +76,30 @@ public class RandomVariateGenerator
             _ => NextExponentialWithTrace(_mean)
         };
 
-        double clamped = result.Value;
-        if (allowZero || _distribution == DistributionType.Poisson)
-            clamped = clamped < 0 ? 0.0 : clamped;
-        else if (clamped < floor)
-            clamped = floor;
+        double value = Math.Max(0.0, result.Value);
+        string trace = result.FormulaTrace;
 
-        return result with { Value = clamped };
+        if (_distribution is not DistributionType.Poisson and not DistributionType.Deterministic)
+        {
+            // Round generated continuous times to 1 decimal place (e.g. 2.41 -> 2.40) so table times add cleanly.
+            int decimals = _mean >= 0.25 ? 1 : 2;
+            double stepFloor = decimals == 1 ? 0.1 : 0.01;
+
+            double rounded = Math.Round(value, decimals, MidpointRounding.AwayFromZero);
+            if (!allowZero && rounded < stepFloor)
+                rounded = stepFloor;
+
+            if (Math.Abs(rounded - value) > 1e-6)
+                trace = $"{trace} → {rounded:F2}";
+
+            value = rounded;
+        }
+        else if (!allowZero && _distribution != DistributionType.Poisson && value < 1e-6)
+        {
+            value = 1e-6;
+        }
+
+        return new VariateTrace(value, result.RandomNumber, trace);
     }
 
     /// <summary>

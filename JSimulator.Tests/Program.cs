@@ -298,6 +298,12 @@ internal static class Program
         AssertTrue(snap.TotalServed == table.Count, "All Poisson customers should be served");
         AssertTrue(snap.PoissonLookupTable.Count == table.Count, "Snapshot should carry Poisson lookup table");
         AssertTrue(snap.Customers[0].ServiceFormula.Contains("-ln("), "Exponential service trace should record -ln(R) formula");
+        foreach (var cust in snap.Customers)
+        {
+            double roundedSvc = Math.Round(cust.ServiceTime, 1, MidpointRounding.AwayFromZero);
+            AssertClose(cust.ServiceTime, roundedSvc, 1e-9, $"{cust.Label} service time should be rounded to 1 decimal");
+            AssertClose(cust.ServiceStartTime!.Value + cust.ServiceTime, cust.DepartureTime!.Value, 1e-9, $"{cust.Label} Start + Service == End");
+        }
     }
 
     private static void TestClockStopTime()
