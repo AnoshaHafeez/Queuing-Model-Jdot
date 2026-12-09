@@ -248,7 +248,6 @@
                     <DockPanel>
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
                             <Button Content="{Binding AutoPlayButtonText}" Style="{StaticResource SmallActionButton}" Command="{Binding ToggleAutoPlayCommand}" Visibility="{Binding CanPauseOrResume, Converter={StaticResource BoolToVis}}" Margin="0,0,6,0" />
-                            <Button Content="Show Arrivals &amp; Service Calculations" Style="{StaticResource SecondaryButton}" Command="{Binding OpenCalculationsModalCommand}" Padding="11,6" FontSize="11.5" Margin="0,0,6,0" />
                             <Button Content="Export CSV" Style="{StaticResource SmallActionButton}" Command="{Binding ExportCsvCommand}" />
                         </WrapPanel>
                         <StackPanel VerticalAlignment="Center">
@@ -334,7 +333,7 @@
                                     <Border Grid.Column="2" Background="#F8FAFD" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="8,4" MinHeight="52">
                                         <Grid>
                                             <TextBlock Text="Waiting queue is empty — customers waiting for a server appear here live." FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center" TextWrapping="Wrap" Visibility="{Binding IsWaitingQueueEmpty, Converter={StaticResource BoolToVis}}" />
-                                            <ListBox ItemsSource="{Binding WaitingQueueItems}" SelectedItem="{Binding SelectedQueuedCustomer}" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                            <ListBox ItemsSource="{Binding WaitingQueueItems}" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled">
                                                 <ListBox.ItemsPanel>
                                                     <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
                                                 </ListBox.ItemsPanel>

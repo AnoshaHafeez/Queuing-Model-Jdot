@@ -23,6 +23,7 @@ internal static class Program
         Run("RandomVariateGenerator Poisson & Uniform [a,b]", TestDistributions);
         Run("Poisson CDF=1 Lookup Table & Trace Formulas", TestPoissonCdfStopAndFormulas);
         Run("Clock-Based StopTime for General Arrivals", TestClockStopTime);
+        Run("Default Weighted Priority Sampling", TestDefaultWeightedPriority);
         Run("Monte Carlo M/M/2 & M/G/2 Convergence", TestMonteCarloConvergence);
 
         Console.WriteLine($"\nSummary: {_passed} passed, {_failed} failed.");
@@ -328,6 +329,26 @@ internal static class Program
         AssertTrue(snap.Customers.All(c => c.ArrivalTime <= 40.0 + 1e-9), "No arrival may exceed StopTime");
         AssertTrue(snap.TotalServed == snap.Customers.Count, "All arrived customers should finish service");
         AssertTrue(snap.Customers[1].ArrivalFormula.Contains('+'), "Uniform arrival trace should record a + (b - a)*R formula");
+    }
+
+    private static void TestDefaultWeightedPriority()
+    {
+        var snap = new DiscreteEventSimulator().RunToCompletion(new SimulationConfig
+        {
+            Input = new QueueInput { ArrivalRate = 0.2, ServiceRate = 0.5, ServerCount = 1 },
+            CustomerCount = 3000,
+            Discipline = QueueDiscipline.PriorityNonPreemptive,
+            PriorityClassCount = 3,
+            PriorityWeights = null,
+            Seed = 42
+        });
+
+        int p1 = snap.Customers.Count(c => c.Priority == 1);
+        int p2 = snap.Customers.Count(c => c.Priority == 2);
+        int p3 = snap.Customers.Count(c => c.Priority == 3);
+        AssertTrue(p1 < p2 && p2 < p3, $"Expected P1 < P2 < P3 under default weights [1,2,3], got {p1}, {p2}, {p3}");
+        AssertClose((double)p1 / snap.Customers.Count, 1.0 / 6.0, 0.03, "P1 weight ~1/6");
+        AssertClose((double)p3 / snap.Customers.Count, 3.0 / 6.0, 0.03, "P3 weight ~3/6");
     }
 
     private static void TestMonteCarloConvergence()

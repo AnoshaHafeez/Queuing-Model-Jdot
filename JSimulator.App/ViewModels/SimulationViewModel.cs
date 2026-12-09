@@ -92,15 +92,7 @@ public class SimulationViewModel : ViewModelBase
     public int PriorityClassCount
     {
         get => _priorityClassCount;
-        set
-        {
-            int clamped = Math.Clamp(value, 2, 5);
-            if (SetProperty(ref _priorityClassCount, clamped))
-            {
-                RebuildPriorityChoices();
-                OnPropertyChanged(nameof(ManualPriority));
-            }
-        }
+        set => SetProperty(ref _priorityClassCount, Math.Clamp(value, 2, 5));
     }
 
     private bool _useMeanTimes = true;
@@ -114,7 +106,6 @@ public class SimulationViewModel : ViewModelBase
                 OnPropertyChanged(nameof(UseRates));
                 OnPropertyChanged(nameof(ShowArrivalRateBox));
                 OnPropertyChanged(nameof(ShowArrivalMeanBox));
-                OnPropertyChanged(nameof(ShowServiceRateOrMean));
                 OnPropertyChanged(nameof(ShowServiceRateBox));
                 OnPropertyChanged(nameof(ShowServiceMeanBox));
             }
@@ -152,7 +143,6 @@ public class SimulationViewModel : ViewModelBase
             {
                 OnPropertyChanged(nameof(IsServiceUniform));
                 OnPropertyChanged(nameof(NeedsServiceVariance));
-                OnPropertyChanged(nameof(ShowServiceRateOrMean));
                 OnPropertyChanged(nameof(ShowServiceRateBox));
                 OnPropertyChanged(nameof(ShowServiceMeanBox));
                 OnPropertyChanged(nameof(ShowRateMeanToggle));
@@ -169,7 +159,6 @@ public class SimulationViewModel : ViewModelBase
     public bool NeedsServiceVariance => ServiceDistribution is DistributionType.Normal or DistributionType.Gamma;
     public bool ShowArrivalRateBox => !IsArrivalUniform && !IsArrivalPoisson && UseRates;
     public bool ShowArrivalMeanBox => !IsArrivalUniform && !IsArrivalPoisson && UseMeanTimes;
-    public bool ShowServiceRateOrMean => !IsServiceUniform;
     public bool ShowServiceRateBox => !IsServiceUniform && UseRates;
     public bool ShowServiceMeanBox => !IsServiceUniform && UseMeanTimes;
     public bool ShowRateMeanToggle => (!IsArrivalUniform && !IsArrivalPoisson) || !IsServiceUniform;
@@ -355,17 +344,6 @@ public class SimulationViewModel : ViewModelBase
     public bool FirstArrivalAtZero { get => _firstArrivalAtZero; set => SetProperty(ref _firstArrivalAtZero, value); }
 
     // --- Runtime & UI State ---
-    private bool _isRunning;
-    public bool IsRunning
-    {
-        get => _isRunning;
-        private set
-        {
-            if (SetProperty(ref _isRunning, value))
-                RefreshCommandStates();
-        }
-    }
-
     private bool _isAutoPlaying;
     public bool IsAutoPlaying
     {
@@ -471,27 +449,7 @@ public class SimulationViewModel : ViewModelBase
     public bool IsWaitingQueueEmpty => WaitingQueueItems.Count == 0;
     public ObservableCollection<ServerSummary> ServerSummaries { get; } = [];
     public ObservableCollection<PrioritySummary> PrioritySummaries { get; } = [];
-    public ObservableCollection<string> EventLogItems { get; } = [];
     public ObservableCollection<ReportMetricRow> ComparisonRows { get; } = [];
-    public ObservableCollection<int> PriorityChoices { get; } = new() { 1, 2, 3 };
-
-    // --- Interactive Waiting Queue Controls ---
-    private int _manualPriority = 1;
-    public int ManualPriority
-    {
-        get => _manualPriority;
-        set => SetProperty(ref _manualPriority, Math.Clamp(value, 1, PriorityClassCount));
-    }
-
-    private string _manualServiceTimeText = "5.0";
-    public string ManualServiceTimeText { get => _manualServiceTimeText; set => SetProperty(ref _manualServiceTimeText, value); }
-
-    private SimCustomerRecord? _selectedQueuedCustomer;
-    public SimCustomerRecord? SelectedQueuedCustomer
-    {
-        get => _selectedQueuedCustomer;
-        set => SetProperty(ref _selectedQueuedCustomer, value);
-    }
 
     // --- Gantt Chart Properties ---
     private IReadOnlyList<GanttSegment> _ganttSegments = Array.Empty<GanttSegment>();
@@ -544,8 +502,6 @@ public class SimulationViewModel : ViewModelBase
     public RelayCommand LoadJClothingPresetCommand { get; }
     public RelayCommand ExportCsvCommand { get; }
     public RelayCommand DownloadPdfReportCommand { get; }
-    public RelayCommand AddManualCustomerCommand { get; }
-    public RelayCommand RemoveManualCustomerCommand { get; }
     public RelayCommand ZoomInGanttCommand { get; }
     public RelayCommand ZoomOutGanttCommand { get; }
     public RelayCommand ResetZoomGanttCommand { get; }
@@ -555,7 +511,7 @@ public class SimulationViewModel : ViewModelBase
         _autoPlayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(360) };
         _autoPlayTimer.Tick += (_, _) => OnAutoPlayTick();
 
-        RunCommand = new RelayCommand(StartAutoPlaySimulation, () => !IsRunning);
+        RunCommand = new RelayCommand(StartAutoPlaySimulation);
         ToggleAutoPlayCommand = new RelayCommand(ToggleAutoPlay, () => _simulator.IsInitialized && !_simulator.IsCompleted);
         ResetCommand = new RelayCommand(ResetSimulation, () => HasResult || _simulator.IsInitialized);
         OpenCalculationsModalCommand = new RelayCommand(() => IsCalculationsModalOpen = true, () => HasResult && Snapshot != null);
@@ -564,8 +520,6 @@ public class SimulationViewModel : ViewModelBase
         LoadJClothingPresetCommand = new RelayCommand(LoadJClothingPreset);
         ExportCsvCommand = new RelayCommand(ExportCsv, () => Snapshot?.Customers.Count > 0);
         DownloadPdfReportCommand = new RelayCommand(DownloadPdfReport, () => HasResult && Snapshot != null);
-        AddManualCustomerCommand = new RelayCommand(AddManualCustomer, () => _simulator.IsInitialized && !_simulator.IsCompleted);
-        RemoveManualCustomerCommand = new RelayCommand(RemoveManualCustomer, () => _simulator.IsInitialized && !_simulator.IsCompleted && WaitingQueueItems.Count > 0);
 
         ZoomInGanttCommand = new RelayCommand(() => GanttZoomFactor += 0.25);
         ZoomOutGanttCommand = new RelayCommand(() => GanttZoomFactor -= 0.25);
@@ -578,14 +532,6 @@ public class SimulationViewModel : ViewModelBase
             if (e.PropertyName == nameof(SettingsService.TimeUnitLabel))
                 OnPropertyChanged(nameof(TimeUnitLabel));
         };
-    }
-
-    private void RebuildPriorityChoices()
-    {
-        PriorityChoices.Clear();
-        for (int i = 1; i <= PriorityClassCount; i++)
-            PriorityChoices.Add(i);
-        if (ManualPriority > PriorityClassCount) ManualPriority = PriorityClassCount;
     }
 
     private void RefreshCommandStates()
@@ -778,7 +724,6 @@ public class SimulationViewModel : ViewModelBase
         WaitingQueueItems.Clear();
         ServerSummaries.Clear();
         PrioritySummaries.Clear();
-        EventLogItems.Clear();
         ComparisonRows.Clear();
         OnPropertyChanged(nameof(IsWaitingQueueEmpty));
         GanttSegments = Array.Empty<GanttSegment>();
@@ -786,33 +731,6 @@ public class SimulationViewModel : ViewModelBase
         HeaderTitle = "J. Clothing Checkout Simulator";
         HeaderSubtitle = "Configure parameters on the left and click Run Simulation to animate step by step.";
         RefreshCommandStates();
-    }
-
-    private void AddManualCustomer()
-    {
-        if (!_simulator.IsInitialized) return;
-        double? customService = null;
-        if (!string.IsNullOrWhiteSpace(ManualServiceTimeText) &&
-            double.TryParse(ManualServiceTimeText.Trim(), out double parsed) && parsed > 0)
-        {
-            customService = parsed;
-        }
-
-        _simulator.AddManualCustomer(ManualPriority, customService);
-        var config = BuildValidatedConfig();
-        var snap = _simulator.BuildSnapshot(isStepMode: !_simulator.IsCompleted);
-        ApplySnapshot(snap, config?.Input ?? new QueueInput());
-    }
-
-    private void RemoveManualCustomer()
-    {
-        if (!_simulator.IsInitialized) return;
-        int? targetId = SelectedQueuedCustomer?.Id;
-        _simulator.RemoveCustomerFromQueue(targetId);
-        SelectedQueuedCustomer = null;
-        var config = BuildValidatedConfig();
-        var snap = _simulator.BuildSnapshot(isStepMode: !_simulator.IsCompleted);
-        ApplySnapshot(snap, config?.Input ?? new QueueInput());
     }
 
     private void ApplySnapshot(DiscreteSimulationSnapshot snap, QueueInput input)
@@ -853,9 +771,6 @@ public class SimulationViewModel : ViewModelBase
 
         PrioritySummaries.Clear();
         foreach (var p in snap.PrioritySummaries) PrioritySummaries.Add(p);
-
-        EventLogItems.Clear();
-        foreach (var log in snap.EventLog.Reverse()) EventLogItems.Add(log);
 
         GanttServerCount = snap.Metrics.ServerCount;
         GanttTotalTime = Math.Max(snap.Clock, snap.GanttSegments.Count > 0 ? snap.GanttSegments.Max(g => g.EndTime) : 0.0);

@@ -691,16 +691,18 @@ public class DiscreteEventSimulator
         _ => $"{kind} (Deterministic): X = {mean:F2}"
     };
 
+    // Weighted priority sampling: when custom weights are not provided, uses increasing
+    // default weights [1, 2, ..., K] so P1 (highest priority) is rarest and PK is most common.
     private int GeneratePriority()
     {
         int k = Math.Max(1, _config.PriorityClassCount);
+        if (k == 1) return 1;
+
         var weights = _config.PriorityWeights;
-        if (weights == null || weights.Length != k)
-            return _priorityRand.Next(1, k + 1);
+        if (weights == null || weights.Length != k || weights.Where(w => w > 0).Sum() <= 0)
+            weights = Enumerable.Range(1, k).Select(i => (double)i).ToArray();
 
         double total = weights.Where(w => w > 0).Sum();
-        if (total <= 0) return _priorityRand.Next(1, k + 1);
-
         double r = _priorityRand.NextDouble() * total;
         double acc = 0.0;
         for (int i = 0; i < k; i++)
